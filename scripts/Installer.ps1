@@ -28,6 +28,12 @@ try {
     $lnk3.Description = 'Attestation d''aptitude pré-remplie (Ctrl+Alt+A)'
     $lnk3.Save()
 
+    $lnk4 = $sh.CreateShortcut((Join-Path $bureau 'Courrier MT - mise à jour.lnk'))
+    $lnk4.TargetPath = Join-Path $racine 'METTRE A JOUR.cmd'
+    $lnk4.WorkingDirectory = $racine
+    $lnk4.IconLocation = (Join-Path $env:SystemRoot 'System32\shell32.dll') + ',238'
+    $lnk4.Save()
+
     $lnk2 = $sh.CreateShortcut((Join-Path $bureau 'Courrier MT - réglage des zones.lnk'))
     $lnk2.TargetPath = $ps
     $lnk2.Arguments = '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + (Join-Path $PSScriptRoot 'Reglage-zones.ps1') + '"'
@@ -38,10 +44,11 @@ try {
 
     Write-Host ''
     Write-Host 'Installation terminée.' -ForegroundColor Green
-    Write-Host 'Trois raccourcis ont été créés sur le Bureau :'
+    Write-Host 'Quatre raccourcis ont été créés sur le Bureau :'
     Write-Host '  - « Courrier MT » : se lance aussi avec Ctrl+Alt+M'
     Write-Host '  - « Aptitude MT » : se lance aussi avec Ctrl+Alt+A'
     Write-Host '  - « Courrier MT - réglage des zones » : à lancer une première fois'
+    Write-Host '  - « Courrier MT - mise à jour » : télécharge la dernière version depuis internet'
     Write-Host ''
     $loc = Join-Path $racine 'local\medecins'
     if (-not (Test-Path $loc)) {

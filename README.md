@@ -16,10 +16,11 @@ Tout fonctionne **en local** : capture d'écran en mémoire, reconnaissance de t
 ## Installation
 
 1. Télécharger le dépôt (bouton **Code > Download ZIP**), faire clic droit sur le zip > Propriétés > **Débloquer**, puis décompresser.
-2. Double-cliquer sur `INSTALLER.cmd`. Trois raccourcis apparaissent sur le Bureau :
+2. Double-cliquer sur `INSTALLER.cmd`. Quatre raccourcis apparaissent sur le Bureau :
    - **Courrier MT** (Ctrl+Alt+M) ;
    - **Aptitude MT** (Ctrl+Alt+A) ;
-   - **réglage des zones**.
+   - **réglage des zones** ;
+   - **mise à jour**.
 3. Dans `local\medecins\`, renommer `exemple.json` avec le nom affiché après « User = » dans la barre de titre du logiciel métier, puis le compléter.
 4. Lancer une fois le **réglage des zones**, dossier salarié ouvert. Il s'agit de tracer un rectangle autour de chaque valeur.
 
@@ -41,7 +42,7 @@ Créer `motifs\<MOTIF>.txt` : la première ligne contient `Objet : …`, une lig
 
 ## Mise à jour
 
-Retélécharger le dépôt et remplacer les dossiers `scripts`, `modeles`, `motifs` et `donnees`. Le dossier `local` ne bouge pas.
+Double-cliquer sur le raccourci **Courrier MT - mise à jour** (ou `METTRE A JOUR.cmd`) : la dernière version est téléchargée depuis GitHub. Le dossier `local` n'est jamais modifié.
 
 ## Signature
 
