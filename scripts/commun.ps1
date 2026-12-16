@@ -1,0 +1,344 @@
+﻿# Fonctions communes : fenêtre du logiciel, capture, OCR Windows (100 % local).
+# Aucune image ni donnée n'est écrite sur le disque, sauf repli temporaire effacé aussitôt.
+
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+
+$SourceW32 = @"
+using System;
+using System.Text;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class W32 {
+    public delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+    public static List<IntPtr> Fenetres() {
+        List<IntPtr> r = new List<IntPtr>();
+        EnumWindows(delegate(IntPtr h, IntPtr l) { if (IsWindowVisible(h)) r.Add(h); return true; }, IntPtr.Zero);
+        return r;
+    }
+    public static string Titre(IntPtr h) { int n = GetWindowTextLength(h); StringBuilder sb = new StringBuilder(n + 1); GetWindowText(h, sb, sb.Capacity); return sb.ToString(); }
+    public static string Classe(IntPtr h) { StringBuilder sb = new StringBuilder(256); GetClassName(h, sb, 256); return sb.ToString(); }
+    public static IntPtr Active() { IntPtr h = GetForegroundWindow(); IntPtr a = GetAncestor(h, 3); return a == IntPtr.Zero ? h : a; }
+}
+"@
+# Le code C# n'est compilé qu'une fois : ensuite on charge la DLL en cache (gain ~1 à 2 s par lancement)
+$DllW32 = Join-Path $env:LOCALAPPDATA 'CourrierMT\W32_v3.dll'
+try {
+    if (-not (Test-Path $DllW32)) {
+        New-Item -ItemType Directory -Path (Split-Path $DllW32) -Force | Out-Null
+        Add-Type -TypeDefinition $SourceW32 -OutputAssembly $DllW32 -OutputType Library
+    }
+    Add-Type -Path $DllW32
+} catch {
+    if (-not ('W32' -as [type])) { Add-Type -TypeDefinition $SourceW32 }
+}
+[void][W32]::SetProcessDPIAware()
+
+$Racine       = Split-Path -Parent $PSScriptRoot
+# Tout ce qui est propre à l'utilisateur (réglages, signature, modèles personnalisés, zones) vit dans « local » : jamais versionné
+$DossierLocal   = Join-Path $Racine 'local'
+$DossierDonnees = Join-Path $Racine 'donnees'
+$DossierMotifs  = Join-Path $Racine 'motifs'
+$DossierMedecins = if (Test-Path (Join-Path $DossierLocal 'medecins')) { Join-Path $DossierLocal 'medecins' } else { Join-Path $Racine 'medecins' }
+$FichierZones   = Join-Path $DossierLocal 'zones.json'
+$FichierExpositions = if (Test-Path (Join-Path $DossierLocal 'expositions.csv')) { Join-Path $DossierLocal 'expositions.csv' } else { Join-Path $DossierDonnees 'expositions.csv' }
+
+# Modèle Word : la version de « local\modeles » si elle existe, sinon le modèle générique
+function Get-Modele([string]$nom) {
+    $l = Join-Path $DossierLocal "modeles\$nom"
+    if (Test-Path $l) { return $l }
+    return Join-Path $Racine "modeles\$nom"
+}
+$Modele = Get-Modele 'Courrier.dotx'
+$TitreFenetre = 'Médecine du travail'
+
+# Champs à régler : nom interne, libellé affiché, obligatoire ?
+$ChampsZones = @(
+    @{ cle = 'date_heure';    libelle = 'Date et heure de l''acte (ex. « 16/12/2026 08:40 »)'; obligatoire = $false },
+    @{ cle = 'type_rdv';      libelle = 'Type de RDV (ex. « Visite annuelle »)';            obligatoire = $true  },
+    @{ cle = 'nom_prenom';    libelle = 'Nom / Prénom';                                     obligatoire = $true  },
+    @{ cle = 'nom_naissance'; libelle = 'Nom de naissance';                                 obligatoire = $false },
+    @{ cle = 'sexe';          libelle = 'Sexe';                                             obligatoire = $true  },
+    @{ cle = 'age';           libelle = 'Âge';                                              obligatoire = $true  },
+    @{ cle = 'categorie';     libelle = 'Catégorie de salarié (SMO / SMR)';                 obligatoire = $false },
+    @{ cle = 'employeur';     libelle = 'Employeur principal : le NOM (pas le code)';       obligatoire = $true  },
+    @{ cle = 'poste';         libelle = 'Poste (1re ligne du tableau, colonne « Poste »)';  obligatoire = $true  },
+    @{ cle = 'ta_max';        libelle = 'TA maxi (onglet Examen)';                          obligatoire = $false },
+    @{ cle = 'ta_min';        libelle = 'TA mini (onglet Examen)';                          obligatoire = $false },
+    @{ cle = 'imc';           libelle = 'IMC (onglet Examen)';                              obligatoire = $false }
+)
+
+function ConvertTo-SansAccent([string]$t) {
+    $n = $t.Normalize([Text.NormalizationForm]::FormD)
+    return (-join ($n.ToCharArray() | Where-Object { [Globalization.CharUnicodeInfo]::GetUnicodeCategory($_) -ne 'NonSpacingMark' })).ToLower()
+}
+
+$ClassesExclues = @('Shell_TrayWnd', 'Progman', 'WorkerW', 'ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS', 'Windows.UI.Core.CoreWindow')
+
+function New-InfoFenetre([IntPtr]$h) {
+    return [pscustomobject]@{ Handle = $h; Titre = [W32]::Titre($h); Classe = [W32]::Classe($h) }
+}
+
+# Cherche la fenêtre du logiciel : par son titre (sans tenir compte des accents), sinon par la classe mémorisée au réglage.
+function Find-FenetreLogiciel([string]$classe = '') {
+    $cible = ConvertTo-SansAccent $TitreFenetre
+    $fenetres = [W32]::Fenetres()
+    foreach ($h in $fenetres) {
+        if ((ConvertTo-SansAccent ([W32]::Titre($h))).Contains($cible)) { return New-InfoFenetre $h }
+    }
+    if ($classe) {
+        foreach ($h in $fenetres) {
+            if ([W32]::Classe($h) -eq $classe -and [W32]::Titre($h)) { return New-InfoFenetre $h }
+        }
+    }
+    return $null
+}
+
+# Fenêtre au premier plan (celle dans laquelle on a tapé Ctrl+Alt+M)
+function Get-FenetreActive {
+    $h = [W32]::Active()
+    if ($h -eq [IntPtr]::Zero) { return $null }
+    $i = New-InfoFenetre $h
+    if ($ClassesExclues -contains $i.Classe -or -not $i.Titre) { return $null }
+    return $i
+}
+
+# Le logiciel ouvre ses fiches dans des fenêtres séparées (« Acte médical »).
+# On capture donc tout l'écran où se trouve le logiciel, après avoir mis la fiche au premier plan.
+function Find-FenetreActe {
+    foreach ($h in [W32]::Fenetres()) {
+        if ((ConvertTo-SansAccent ([W32]::Titre($h))).Contains('acte medical')) { return $h }
+    }
+    return [IntPtr]::Zero
+}
+
+function Get-CaptureFenetre([IntPtr]$h) {
+    $acte = Find-FenetreActe
+    $cible = if ($acte -ne [IntPtr]::Zero) { $acte } else { $h }
+    if ([W32]::IsIconic($cible)) { [void][W32]::ShowWindow($cible, 9) }
+    [void][W32]::SetForegroundWindow($cible)
+    Start-Sleep -Milliseconds 200
+    $ecran = [System.Windows.Forms.Screen]::FromHandle($cible).Bounds
+    $bmp = New-Object System.Drawing.Bitmap $ecran.Width, $ecran.Height
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.CopyFromScreen($ecran.Left, $ecran.Top, 0, 0, $bmp.Size)
+    $g.Dispose()
+    return [pscustomobject]@{ Image = $bmp; Gauche = $ecran.Left; Haut = $ecran.Top; Largeur = $ecran.Width; Hauteur = $ecran.Height }
+}
+
+# ---------- OCR Windows ----------
+$null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+$null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+$null = [Windows.Foundation.IAsyncOperation`1, Windows.Foundation, ContentType = WindowsRuntime]
+$null = [Windows.Graphics.Imaging.SoftwareBitmap, Windows.Foundation, ContentType = WindowsRuntime]
+$null = [Windows.Storage.Streams.RandomAccessStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
+$null = [Windows.Globalization.Language, Windows.Globalization, ContentType = WindowsRuntime]
+
+$script:AsTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and
+    $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+
+function Wait-WinRT($op, [Type]$type) {
+    $t = $script:AsTaskGeneric.MakeGenericMethod($type).Invoke($null, @($op))
+    $t.Wait(-1) | Out-Null
+    return $t.Result
+}
+
+$script:Ocr = $null
+function Get-MoteurOcr {
+    if ($script:Ocr) { return $script:Ocr }
+    $lang = New-Object Windows.Globalization.Language 'fr-FR'
+    $e = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)
+    if (-not $e) { $e = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
+    if (-not $e) { throw "Reconnaissance de texte Windows indisponible : installez le pack de langue français (Paramètres > Heure et langue)." }
+    $script:Ocr = $e
+    return $e
+}
+
+function Get-SoftwareBitmap([System.Drawing.Bitmap]$bmp) {
+    $ms = New-Object System.IO.MemoryStream
+    $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+    $ms.Position = 0
+    $tmp = $null
+    try {
+        try {
+            $flux = [System.IO.WindowsRuntimeStreamExtensions]::AsRandomAccessStream($ms)
+        } catch {
+            # Repli : fichier temporaire, supprimé juste après
+            $tmp = Join-Path $env:TEMP ("cmt_" + [guid]::NewGuid().ToString('N') + '.png')
+            [System.IO.File]::WriteAllBytes($tmp, $ms.ToArray())
+            $f = Wait-WinRT ([Windows.Storage.StorageFile]::GetFileFromPathAsync($tmp)) ([Windows.Storage.StorageFile])
+            $flux = Wait-WinRT ($f.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+        }
+        $dec = Wait-WinRT ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($flux)) ([Windows.Graphics.Imaging.BitmapDecoder])
+        return (Wait-WinRT ($dec.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap]))
+    } finally {
+        $ms.Dispose()
+        if ($tmp -and (Test-Path $tmp)) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+function ConvertFrom-OcrResult($res) {
+    $lignes = @($res.Lines | ForEach-Object { $_.Text })
+    return (($lignes -join ' ') -replace '\s+', ' ').Trim()
+}
+
+function Invoke-OcrBitmap([System.Drawing.Bitmap]$bmp) {
+    $sb = Get-SoftwareBitmap $bmp
+    $res = Wait-WinRT ((Get-MoteurOcr).RecognizeAsync($sb)) ([Windows.Media.Ocr.OcrResult])
+    return ConvertFrom-OcrResult $res
+}
+
+function Get-Rectangle([System.Drawing.Bitmap]$bmp, $z) {
+    $cadre = New-Object System.Drawing.Rectangle 0, 0, $bmp.Width, $bmp.Height
+    return [System.Drawing.Rectangle]::Intersect((New-Object System.Drawing.Rectangle ([int]$z.x), ([int]$z.y), ([int]$z.w), ([int]$z.h)), $cadre)
+}
+
+# Lit tous les champs demandés en même temps (1er essai en parallèle), puis réessaie seulement ceux qui ont échoué
+function Read-ZonesParallele([System.Drawing.Bitmap]$bmp, $zones, [string[]]$cles) {
+    $lu = @{}
+    foreach ($c in $ChampsZones) { $lu[$c.cle] = '' }
+    $taches = @{}
+    $lang = New-Object Windows.Globalization.Language 'fr-FR'
+    $typeRes = [Windows.Media.Ocr.OcrResult]
+    foreach ($cle in $cles) {
+        $z = $zones.$cle
+        if (-not $z) { continue }
+        $r = Get-Rectangle $bmp $z
+        if ($r.Width -lt 4 -or $r.Height -lt 4) { continue }
+        try {
+            $morceau = $bmp.Clone($r, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+            $img = New-ImageOcr $morceau 3 $false
+            $sb = Get-SoftwareBitmap $img
+            $img.Dispose(); $morceau.Dispose()
+            $moteur = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)
+            if (-not $moteur) { $moteur = Get-MoteurOcr }
+            $taches[$cle] = $script:AsTaskGeneric.MakeGenericMethod($typeRes).Invoke($null, @($moteur.RecognizeAsync($sb)))
+        } catch { }
+    }
+    if ($taches.Count) {
+        try { [void][System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]]@($taches.Values), 15000) } catch { }
+    }
+    foreach ($cle in $cles) {
+        $t = ''
+        if ($taches.ContainsKey($cle)) {
+            try { if ($taches[$cle].Status -eq 'RanToCompletion') { $t = ConvertFrom-OcrResult $taches[$cle].Result } } catch { }
+        }
+        $attendu = if ($MotifsAttendus.ContainsKey($cle)) { $MotifsAttendus[$cle] } else { '' }
+        if ((-not $t) -or ($attendu -and $t -notmatch $attendu)) {
+            if ($zones.$cle) { $t2 = Read-Zone $bmp $zones.$cle $cle; if ($t2) { $t = $t2 } }
+        }
+        $lu[$cle] = $t
+    }
+    return $lu
+}
+
+# Prépare un morceau d'image pour l'OCR : agrandi, marge blanche, éventuellement en noir et blanc
+function New-ImageOcr([System.Drawing.Bitmap]$morceau, [int]$k, [bool]$noirBlanc) {
+    $marge = 30
+    $l = $morceau.Width * $k; $h = $morceau.Height * $k
+    $grand = New-Object System.Drawing.Bitmap ($l + 2 * $marge), ($h + 2 * $marge)
+    $g = [System.Drawing.Graphics]::FromImage($grand)
+    $g.Clear([System.Drawing.Color]::White)
+    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $dest = New-Object System.Drawing.Rectangle $marge, $marge, $l, $h
+    if ($noirBlanc) {
+        # niveaux de gris puis seuil : supprime le fond bleuté des champs
+        $cm = New-Object System.Drawing.Imaging.ColorMatrix
+        $cm.Matrix00 = 0.3; $cm.Matrix01 = 0.3; $cm.Matrix02 = 0.3
+        $cm.Matrix10 = 0.59; $cm.Matrix11 = 0.59; $cm.Matrix12 = 0.59
+        $cm.Matrix20 = 0.11; $cm.Matrix21 = 0.11; $cm.Matrix22 = 0.11
+        $cm.Matrix33 = 1; $cm.Matrix44 = 1
+        $ia = New-Object System.Drawing.Imaging.ImageAttributes
+        $ia.SetColorMatrix($cm)
+        $ia.SetThreshold(0.55)
+        $g.DrawImage($morceau, $dest, 0, 0, $morceau.Width, $morceau.Height, [System.Drawing.GraphicsUnit]::Pixel, $ia)
+        $ia.Dispose()
+    } else {
+        $g.DrawImage($morceau, $dest, 0, 0, $morceau.Width, $morceau.Height, [System.Drawing.GraphicsUnit]::Pixel)
+    }
+    $g.Dispose()
+    return $grand
+}
+
+# Ce qu'on s'attend à trouver dans certains champs : tant que ce n'est pas lu, on continue d'essayer
+$MotifsAttendus = @{
+    date_heure = '[0-9Oo]{1,2}\s*[:h.;,]\s*[0-9Oo]{2}(?![0-9/])'
+}
+
+function Read-Zone([System.Drawing.Bitmap]$bmp, $z, [string]$cle = '') {
+    if (-not $z) { return '' }
+    $cadre = New-Object System.Drawing.Rectangle 0, 0, $bmp.Width, $bmp.Height
+    $r = [System.Drawing.Rectangle]::Intersect((New-Object System.Drawing.Rectangle ([int]$z.x), ([int]$z.y), ([int]$z.w), ([int]$z.h)), $cadre)
+    if ($r.Width -lt 4 -or $r.Height -lt 4) { return '' }
+    $attendu = if ($cle -and $MotifsAttendus.ContainsKey($cle)) { $MotifsAttendus[$cle] } else { '' }
+    $essais = @(@(3, $false), @(3, $true), @(2, $false), @(4, $true), @(5, $false))
+    $meilleur = ''
+    $morceau = $bmp.Clone($r, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    try {
+        foreach ($essai in $essais) {
+            $img = New-ImageOcr $morceau $essai[0] $essai[1]
+            try { $t = Invoke-OcrBitmap $img } finally { $img.Dispose() }
+            if (-not $t) { continue }
+            $t = $t.Trim()
+            if (-not $attendu) { return $t }
+            if ($t -match $attendu) { return $t }
+            if ($t.Length -gt $meilleur.Length) { $meilleur = $t }
+        }
+    } finally { $morceau.Dispose() }
+
+    # Dernier recours : lire seulement la partie droite du champ (ex. l'heure, après la date)
+    if ($attendu) {
+        foreach ($part in @(0.45, 0.55, 0.35)) {
+            $x0 = $r.X + [int]($r.Width * $part)
+            $droite = New-Object System.Drawing.Rectangle $x0, $r.Y, ($r.Right - $x0), $r.Height
+            $m2 = $bmp.Clone($droite, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+            try {
+                foreach ($essai in $essais) {
+                    $img = New-ImageOcr $m2 $essai[0] $essai[1]
+                    try { $t = Invoke-OcrBitmap $img } finally { $img.Dispose() }
+                    if ($t -and $t.Trim() -match $attendu) { return ($meilleur + ' ' + $t.Trim()).Trim() }
+                }
+            } finally { $m2.Dispose() }
+        }
+    }
+    return $meilleur
+}
+
+# Affiche ce que l'OCR a lu, champ par champ (à l'écran uniquement, rien n'est enregistré)
+function Show-LectureBrute($lu) {
+    $lignes = foreach ($c in $ChampsZones) {
+        $v = $lu[$c.cle]
+        if (-not $v) { $v = '(vide ou non utilisé ici)' }
+        "$($c.cle) :  $v"
+    }
+    [void][System.Windows.Forms.MessageBox]::Show(($lignes -join "`n"), 'Lecture brute de l''écran', 'OK', 'Information')
+}
+
+function Read-Zones {
+    if (-not (Test-Path $FichierZones)) {
+        $ancien = Join-Path $DossierDonnees 'zones.json'
+        if (Test-Path $ancien) { return Get-Content $ancien -Raw -Encoding UTF8 | ConvertFrom-Json }
+        return $null
+    }
+    return Get-Content $FichierZones -Raw -Encoding UTF8 | ConvertFrom-Json
+}
+
+function Show-Message([string]$texte, [string]$titre = 'Courrier MT', [string]$icone = 'Information') {
+    [void][System.Windows.Forms.MessageBox]::Show($texte, $titre, 'OK', $icone)
+}

@@ -1,0 +1,10 @@
+# Tout ce qui est personnel reste sur le poste
+local/
+donnees/zones.json
+medecins/*
+!medecins/exemple.json
+*.png
+*.jpg
+*.docx
+*.pdf
+!modeles/*.dotx
