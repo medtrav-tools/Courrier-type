@@ -104,6 +104,8 @@ nav .hint{color:var(--soft);font-size:14px;flex:1;text-align:center}
 .itm input,.grp-t input{padding:8px 10px;font-size:15px}
 .ic{flex:0 0 auto;min-height:36px;min-width:36px;padding:0;border-radius:8px;font-size:15px}
 .ic.del{color:#b3261e}
+.ty{flex:0 0 36px;text-align:center;font-size:18px;color:var(--soft)}
+button.lien{border:0;background:none;padding:0;min-height:0;color:var(--soft);text-decoration:underline;font-size:14px;cursor:pointer}
 .itm details{margin-top:6px;font-size:14px}.itm summary{cursor:pointer;color:var(--soft)}
 .det{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}.det label{font-size:13px;margin:0 0 2px}
 @media(max-width:700px){.det{grid-template-columns:1fr}}
@@ -286,6 +288,11 @@ function ecrireRecueil(gs){
 }
 const nbCases=ed=>lireRecueil(ed.recueil).reduce((n,g)=>n+g.items.length,0);
 function itemHtml(it,gi,ii,n){
+ if(!st.avance){const ic={case:'☐',champ:'✎',choix:'▾'}[it.type],nm={case:'Case',champ:'Champ à remplir',choix:'Liste de choix'}[it.type];
+  return `<div class="itm"><div class="itm-l"><span class="ty" title="${nm}" aria-label="${nm}">${ic}</span>
+  <input type="text" data-g="${gi}" data-i2="${ii}" data-rf="libelle" value="${esc(it.libelle)}" placeholder="${it.type==='case'?'ex. : Ronflements':it.type==='champ'?"ex. : Score d'Epworth":'ex. : Côté'}" aria-label="Intitulé">
+  <button class="ic del" data-r="suppr" data-g="${gi}" data-i2="${ii}" title="Supprimer">✕</button></div>
+  ${it.type==='choix'?`<div class="det" style="grid-template-columns:1fr"><div><label>Choix, séparés par |</label><input type="text" data-g="${gi}" data-i2="${ii}" data-rf="options" value="${esc(it.options||'')}" placeholder="droit | gauche | bilatéral"></div></div>`:''}</div>`}
  const a=`data-g="${gi}" data-i2="${ii}"`,f=(k,lab,ph)=>`<div><label>${lab}</label><input type="text" ${a} data-rf="${k}" value="${esc(it[k]||'')}" placeholder="${esc(ph||'')}"></div>`;
  const lib=it.libelle.trim(),min=lib&&!/^[A-ZÀ-Ý]{2}/.test(lib)?lib[0].toLowerCase()+lib.slice(1):lib;
  let det='',ouvert=false;
@@ -307,12 +314,13 @@ function vRecueil(){
  if(!st.rg)st.rg=lireRecueil(ed.recueil);
  const gs=st.rg;
  return `<div class="card recueil"><h2>Ce que je cherche</h2>
- <p class="auto" style="margin:0 0 12px">Ces cases s'affichent dans Ctrl+Alt+M quand tu choisis ce courrier. Dans la fenêtre : 1 clic = présent, 2 clics = absent (« pas de … »), 3 clics = non mentionné. Ce que tu coches s'écrit dans le courrier, groupe par groupe.</p>
+ <p class="auto" style="margin:0 0 12px">Ces cases s'affichent dans Ctrl+Alt+M quand tu choisis ce courrier. Ce que tu coches s'écrit dans le courrier, groupe par groupe.</p>
  ${gs.map((g,gi)=>`<div class="grp"><div class="grp-t"><input type="text" data-g="${gi}" data-rgt value="${esc(g.titre)}" placeholder="Titre du groupe (ex. : Signes diurnes)" aria-label="Titre du groupe">
-  <button class="ic" data-r="ghaut" data-g="${gi}" title="Monter le groupe"${gi?'':' disabled'}>↑</button><button class="ic" data-r="gbas" data-g="${gi}" title="Descendre le groupe"${gi<gs.length-1?'':' disabled'}>↓</button><button class="ic del" data-r="gsuppr" data-g="${gi}" title="Supprimer le groupe">✕</button></div>
+  ${st.avance?`<button class="ic" data-r="ghaut" data-g="${gi}" title="Monter le groupe"${gi?'':' disabled'}>↑</button><button class="ic" data-r="gbas" data-g="${gi}" title="Descendre le groupe"${gi<gs.length-1?'':' disabled'}>↓</button>`:''}<button class="ic del" data-r="gsuppr" data-g="${gi}" title="Supprimer le groupe">✕</button></div>
   ${g.items.map((it,ii)=>itemHtml(it,gi,ii,g.items.length)).join('')}
   <div class="ajout"><button data-r="+case" data-g="${gi}">+ Case</button><button data-r="+champ" data-g="${gi}">+ Champ à remplir</button><button data-r="+choix" data-g="${gi}">+ Liste de choix</button></div></div>`).join('')}
- <div class="ajout"><button class="go" data-r="+groupe">+ Ajouter un groupe</button><button id="rtexte">Écrire en mode texte</button></div></div>`;
+ <div class="ajout"><button class="go" data-r="+groupe">+ Ajouter un groupe</button>${st.avance?'<button id="rtexte">Écrire en mode texte</button>':''}</div>
+ <p style="margin:14px 0 0"><button class="lien" id="ravance">${st.avance?'← Revenir à l\'affichage simple':'Options avancées : déplacer, changer le type, choisir les phrases, mode texte'}</button></p></div>`;
 }
 function majRecueil(rerender){
  st.ed.recueil=ecrireRecueil(st.rg);st.ed.sale=true;etatSale();
@@ -361,10 +369,10 @@ function lireEditeur(){const c=$('mcorps');if(c&&st.ed)st.ed.corps=depuisHtml(c)
 function aide(){
  if(st.sel)return panel();
  if(st.onglet==='recueil')return `<div class="card"><h2>Comment faire</h2><ul class="empty">
- <li><b>+ Case</b> : un signe à rechercher (présent / absent). <b>+ Champ</b> : une valeur à taper (score, TSH…). <b>+ Liste</b> : un choix (côté, localisation…).</li>
- <li><b>✕</b> supprime, <b>↑ ↓</b> déplacent. Le titre du groupe ouvre la phrase dans le courrier.</li>
- <li><b>Ce qui s'écrit dans le courrier</b> : facultatif. Laisse vide pour la phrase automatique (en gris).</li>
- <li>Clique sur <b>Enregistrer</b> : les cases sont dans Ctrl+Alt+M dès la prochaine ouverture.</li></ul></div>`;
+ <li><b>+ Case</b> : un signe à rechercher. <b>+ Champ</b> : une valeur à taper (score, TSH…). <b>+ Liste</b> : un choix (côté, localisation…).</li>
+ <li>Écris l'intitulé, <b>✕</b> supprime.</li>
+ <li>Dans Ctrl+Alt+M, ce qui est coché s'écrit ; la case « Écrire aussi ce qui n'est pas coché » ajoute les « pas de … ».</li>
+ <li>Clique sur <b>Enregistrer</b>.</li></ul></div>`;
  return `<div class="card"><h2>Comment faire</h2><ul class="empty">
  <li><b>Clique dans le courrier</b> et écris, comme dans Word. L'objet aussi se modifie directement.</li>
  <li>Les <span class="pill">étiquettes bleues</span> se remplissent toutes seules avec le dossier du salarié. Pour en ajouter une : menu <b>Insérer</b>. Pour en retirer une : efface-la comme un mot.</li>
@@ -458,6 +466,7 @@ main.addEventListener('click',async e=>{
   if(t.dataset.r){actionRecueil(t);return}
   if(id==='oCourrier'||id==='oRecueil'){lireEditeur();st.onglet=id==='oRecueil'?'recueil':'courrier';st.sel=null;render();return}
   if(id==='rtexte'){st.recTexte=true;render();return}
+  if(id==='ravance'){st.avance=!st.avance;const y=scrollY;render();scrollTo(0,y);return}
   if(id==='rvisuel'){st.recTexte=false;st.rg=null;render();return}
   if(t.dataset.k){st.sel=t.dataset.k;majPhrases();return}
   if(t.dataset.i!==undefined){st.ch[st.sel]=+t.dataset.i;majPhrases();sauverStyleBientot();return}

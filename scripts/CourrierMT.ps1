@@ -125,22 +125,50 @@ function Add-Champ([string]$libelle, [string]$valeur, [bool]$aVerifier = $true, 
     return $t
 }
 
-Add-Titre 'Identité (lue à l''écran : vérifiez)'
-$l = New-Object System.Windows.Forms.Label; $l.Text = 'Civilité'; $l.Location = New-Object System.Drawing.Point 20, ($script:y + 3); $l.AutoSize = $true; $f.Controls.Add($l)
+# ---- Salarié : une ligne de résumé ; les champs ne s'ouvrent que si la lecture a raté quelque chose (ou sur « Corriger ») ----
+Add-Titre 'Salarié'
+$lblId = New-Object System.Windows.Forms.Label; $lblId.AutoSize = $false; $lblId.Size = New-Object System.Drawing.Size 500, 20
+$lblId.Location = New-Object System.Drawing.Point 20, $script:y; $f.Controls.Add($lblId)
+$lnkId = New-Object System.Windows.Forms.LinkLabel; $lnkId.Text = 'Corriger'; $lnkId.AutoSize = $true
+$lnkId.Location = New-Object System.Drawing.Point 545, $script:y; $f.Controls.Add($lnkId)
+$script:y += 24
+$pnlId = New-Object System.Windows.Forms.Panel; $pnlId.Location = New-Object System.Drawing.Point 0, $script:y; $pnlId.Width = 620
+$f.Controls.Add($pnlId)
+$nbApresId = $f.Controls.Count
+$script:cible = $pnlId; $script:y = 0
+$l = New-Object System.Windows.Forms.Label; $l.Text = 'Civilité'; $l.Location = New-Object System.Drawing.Point 20, ($script:y + 3); $l.AutoSize = $true; $pnlId.Controls.Add($l)
 $cbCiv = New-Object System.Windows.Forms.ComboBox; $cbCiv.DropDownStyle = 'DropDownList'
 [void]$cbCiv.Items.AddRange(@('M.', 'Mme')); $cbCiv.Location = New-Object System.Drawing.Point 175, $script:y; $cbCiv.Width = 80
 if ($civ) { $cbCiv.SelectedItem = $civ } else { $cbCiv.BackColor = $orange }
-$f.Controls.Add($cbCiv)
-$l = New-Object System.Windows.Forms.Label; $l.Text = 'Âge'; $l.Location = New-Object System.Drawing.Point 280, ($script:y + 3); $l.AutoSize = $true; $f.Controls.Add($l)
+$pnlId.Controls.Add($cbCiv)
+$l = New-Object System.Windows.Forms.Label; $l.Text = 'Âge'; $l.Location = New-Object System.Drawing.Point 280, ($script:y + 3); $l.AutoSize = $true; $pnlId.Controls.Add($l)
 $tbAge = New-Object System.Windows.Forms.TextBox; $tbAge.Text = $age; $tbAge.Location = New-Object System.Drawing.Point 315, $script:y; $tbAge.Width = 50
 if (-not $age) { $tbAge.BackColor = $orange }
 $tbAge.Add_TextChanged({ param($s) if ($s.Text) { $s.BackColor = [System.Drawing.SystemColors]::Window } })
-$f.Controls.Add($tbAge); $script:y += 28
+$pnlId.Controls.Add($tbAge); $script:y += 28
 $tbNom      = Add-Champ 'Nom Prénom' $nomPrenom
 $tbNaiss    = Add-Champ 'Nom de naissance' $lu.nom_naissance $false
 $tbEmp      = Add-Champ 'Employeur' $lu.employeur
 $tbPoste    = Add-Champ 'Poste' $lu.poste
 $tbVisite   = Add-Champ 'Type de visite' $typeVisite
+$hauteurId = $script:y + 4
+$script:cible = $f; $script:y = $pnlId.Top
+# Ouvert d'office si un champ utile n'a pas été lu
+$idComplet = $civ -and $nomPrenom -and $age -and $lu.employeur.Trim() -and $lu.poste.Trim() -and $typeVisite
+if ($idComplet) { $pnlId.Height = 0; $pnlId.Visible = $false } else { $pnlId.Height = $hauteurId; $script:y += $hauteurId }
+function Update-ResumeId {
+    $t = (@([string]$cbCiv.SelectedItem, $tbNom.Text.Trim()) | Where-Object { $_ }) -join ' '
+    if ($tbAge.Text.Trim()) { $t += ", $($tbAge.Text.Trim()) ans" }
+    $pe = (@($tbPoste.Text.Trim(), $tbEmp.Text.Trim()) | Where-Object { $_ }) -join ', '
+    if ($pe) { $t += " — $pe" }
+    if ($tbVisite.Text.Trim()) { $t += " — $($tbVisite.Text.Trim())" }
+    $lblId.Text = $(if ($t.Trim()) { $t } else { '(rien de lu à l''écran : complétez)' })
+    $lblId.ForeColor = $(if ($cbCiv.SelectedItem -and $tbNom.Text.Trim() -and $tbAge.Text.Trim()) { [System.Drawing.SystemColors]::ControlText } else { [System.Drawing.Color]::FromArgb(255, 170, 90, 0) })
+}
+foreach ($c in @($tbNom, $tbAge, $tbEmp, $tbPoste, $tbVisite)) { $c.Add_TextChanged({ Update-ResumeId }) }
+$cbCiv.Add_SelectedIndexChanged({ Update-ResumeId })
+Update-ResumeId
+$lnkId.Text = $(if ($pnlId.Visible) { 'Replier' } else { 'Corriger' })
 
 $script:y += 6; Add-Titre 'Courrier'
 $l = New-Object System.Windows.Forms.Label; $l.Text = 'Motif'; $l.Location = New-Object System.Drawing.Point 20, ($script:y + 3); $l.AutoSize = $true; $f.Controls.Add($l)
@@ -191,16 +219,8 @@ $pnlFrcv.Height = $script:y
 # Recueil : une case à trois états (présent / absent / non mentionné), un champ ou une liste par item
 $vert = [System.Drawing.Color]::FromArgb(255, 24, 120, 60); $rouge = [System.Drawing.Color]::FromArgb(255, 170, 40, 30)
 $script:recCtrls = @()   # pour chaque groupe : liste des contrôles, dans l'ordre des items
-$policeCase = New-Object System.Drawing.Font 'Segoe UI', 9
-$policeNon = New-Object System.Drawing.Font 'Segoe UI', 9, ([System.Drawing.FontStyle]::Strikeout)
-# Couleur de la case : vert = présent, rouge barré = absent ; le texte ne change pas (pas de chevauchement)
-function Set-EtatCase($c) {
-    switch ($c.CheckState) {
-        'Checked'       { $c.ForeColor = $vert; $c.Font = $policeCase }
-        'Indeterminate' { $c.ForeColor = $rouge; $c.Font = $policeNon }
-        default         { $c.ForeColor = [System.Drawing.SystemColors]::ControlText; $c.Font = $policeCase }
-    }
-}
+# Case cochée = présent (en vert). Les cases non cochées ne s'écrivent pas, sauf si « Écrire aussi ce qui n'est pas coché »
+$script:chkReste = $null
 function Build-Recueil($groupes) {
     $pnlRec.SuspendLayout()
     foreach ($c in @($pnlRec.Controls)) { $c.Dispose() }
@@ -213,12 +233,13 @@ function Build-Recueil($groupes) {
     $lien.AutoSize = $true; $lien.Location = New-Object System.Drawing.Point 20, $script:y
     $lien.Add_LinkClicked({ Open-EditeurCases })
     $pnlRec.Controls.Add($lien); $script:y += 22
-    if ($groupes.Count) {
+    $script:chkReste = $null
+    if (@($groupes | ForEach-Object { $_.items } | Where-Object { $_.type -eq 'case' }).Count) {
         $script:y += 2
-        $l = New-Object System.Windows.Forms.Label
-        $l.Text = '1 clic : présent (vert) · 2 clics : absent (rouge, « pas de … ») · 3 clics : non mentionné'
-        $l.ForeColor = [System.Drawing.Color]::Gray; $l.AutoSize = $true
-        $l.Location = New-Object System.Drawing.Point 20, $script:y; $pnlRec.Controls.Add($l); $script:y += 22
+        $script:chkReste = New-Object System.Windows.Forms.CheckBox
+        $script:chkReste.Text = 'Écrire aussi ce qui n''est pas coché (« pas de … »)'; $script:chkReste.AutoSize = $true
+        $script:chkReste.ForeColor = [System.Drawing.Color]::DimGray
+        $script:chkReste.Location = New-Object System.Drawing.Point 20, $script:y; $pnlRec.Controls.Add($script:chkReste); $script:y += 24
     }
     foreach ($g in $groupes) {
         $script:y += 4; Add-Titre $(if ($g.titre) { $g.titre } else { 'À rechercher' })
@@ -226,12 +247,12 @@ function Build-Recueil($groupes) {
         foreach ($it in $g.items) {
             if ($it.type -eq 'case') {
                 $c = New-Object System.Windows.Forms.CheckBox
-                $c.ThreeState = $true; $c.AutoSize = $true; $c.Text = $it.libelle; $c.Font = $policeCase
+                $c.AutoSize = $true; $c.Text = $it.libelle
                 # Libellé long : la case prend deux colonnes
                 $large = if ($c.PreferredSize.Width -gt 195) { 2 } else { 1 }
                 if ($col + $large -gt 3) { $col = 0; $script:y += 24 }
                 $c.Location = New-Object System.Drawing.Point (20 + 200 * $col), $script:y
-                $c.Add_CheckStateChanged({ param($s) Set-EtatCase $s })
+                $c.Add_CheckedChanged({ param($s) $s.ForeColor = $(if ($s.Checked) { $vert } else { [System.Drawing.SystemColors]::ControlText }) })
                 $pnlRec.Controls.Add($c); $ctrls += $c
                 $col += $large; if ($col -ge 3) { $col = 0; $script:y += 24 }
                 continue
@@ -277,10 +298,12 @@ function Update-Motifs {
         }
     }
 }
-# Réponses d'un groupe : 'oui' / 'non' / '' pour une case, le texte saisi pour un champ ou une liste
+# Réponses d'un groupe : 'oui' (coché) / 'non' (non coché, si « Écrire aussi ce qui n'est pas coché ») / '' pour une case, le texte saisi pour un champ ou une liste
 function Get-Reponses($ctrls) {
     return , @($ctrls | ForEach-Object {
-        if ($_ -is [System.Windows.Forms.CheckBox]) { switch ($_.CheckState) { 'Checked' { 'oui' } 'Indeterminate' { 'non' } default { '' } } }
+        if ($_ -is [System.Windows.Forms.CheckBox]) {
+            if ($_.Checked) { 'oui' } elseif ($script:chkReste -and $script:chkReste.Checked) { 'non' } else { '' }
+        }
         else { $_.Text }
     })
 }
@@ -384,6 +407,19 @@ $btnBrut.Add_LinkClicked({ Show-LectureBrute $lu })
 $f.Controls.Add($btnBrut)
 $f.Controls.Add($btnOk); $f.Controls.Add($btnAnn)
 $f.AcceptButton = $btnOk; $f.CancelButton = $btnAnn
+# « Corriger » / « Replier » : ouvre ou ferme les champs du salarié, tout le reste suit
+$apresId = @(for ($i = $nbApresId; $i -lt $f.Controls.Count; $i++) { $f.Controls[$i] })
+function Set-Identite([bool]$ouvert) {
+    $f.SuspendLayout()
+    $h = if ($ouvert) { $hauteurId } else { 0 }
+    $delta = $h - $pnlId.Height
+    $pnlId.Height = $h; $pnlId.Visible = $ouvert
+    foreach ($c in $apresId) { $c.Top += $delta }
+    $lnkId.Text = $(if ($ouvert) { 'Replier' } else { 'Corriger' })
+    $f.ResumeLayout()
+    if ($ouvert) { $tbNom.Focus() }
+}
+$lnkId.Add_LinkClicked({ Set-Identite (-not $pnlId.Visible) })
 # Tout ce qui est sous la partie du motif descend ou remonte quand on change de motif
 $script:apres = @(for ($i = $nbAvant; $i -lt $f.Controls.Count; $i++) { $f.Controls[$i] })
 # Les boutons descendent quand la rubrique « Bon d'examens » s'ouvre
@@ -417,7 +453,10 @@ $btnOk.Add_Click({
         $nb = 0; foreach ($liste in $casesBon) { foreach ($c in $liste) { if ($c.Checked) { $nb++ } } }
         if (-not $nb -and -not $tbAutresBon.Text.Trim()) { $manque += 'au moins un examen sur le bon (ou décochez « Oui »)' }
     }
-    if ($manque.Count) { [void][System.Windows.Forms.MessageBox]::Show("À compléter : " + ($manque -join ', '), 'Courrier MT'); return }
+    if ($manque.Count) {
+        if (-not $pnlId.Visible -and ($manque -match 'civilité|nom|âge')) { Set-Identite $true }
+        [void][System.Windows.Forms.MessageBox]::Show("À compléter : " + ($manque -join ', '), 'Courrier MT'); return
+    }
     $f.DialogResult = 'OK'; $f.Close()
 })
 $f.Add_Shown({

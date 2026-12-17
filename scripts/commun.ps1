@@ -432,7 +432,7 @@ function Format-Accords([string]$texte, [bool]$tu, [bool]$fem) {
 # ---------- Recueil : ce que le médecin cherche pour un motif (cases et champs de Ctrl+Alt+M) ----------
 # Dans un courrier type, tout ce qui suit la ligne « --- Recueil --- » décrit la fenêtre de saisie :
 #   # Titre du groupe
-#   [ ] Ronflements                                   case : 1 clic présent, 2 clics absent (« pas de … »), 3 clics rien
+#   [ ] Ronflements                                   case : cochée = présent ; non cochée = absent (« pas de … ») si demandé
 #   [ ] Signe de Tinel = Tinel positif | Tinel négatif   case avec ses phrases « présent | absent »
 #   Score d'Epworth : ___ /24                         champ à remplir (« score d'Epworth à 14/24 »)
 #   Côté : ( ) droit | gauche | bilatéral             liste de choix (« côté droit »)

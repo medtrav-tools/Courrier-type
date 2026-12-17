@@ -53,14 +53,14 @@ Les courriers communs (`motifs\`) ne sont jamais modifiés : un changement crée
 
 Chaque courrier type peut proposer, dans Ctrl+Alt+M, une liste de ce qu'il faut rechercher pour ce motif (exemples fournis : SAOS, Goitre, Hypoacousie, Paresthésies).
 
-Pour ajouter, modifier ou supprimer des cases : dans Ctrl+Alt+M, lien **Ajouter, modifier ou supprimer ces cases…** sous les cases (l'app s'ouvre sur ce courrier, et la fenêtre se met à jour quand on y revient) ; ou dans l'app, **Mes courriers >** le courrier **> onglet « Ce que je cherche »** : boutons + Case, + Champ, + Liste, ✕, ↑ ↓.
+Pour ajouter, modifier ou supprimer des cases : dans Ctrl+Alt+M, lien **Ajouter, modifier ou supprimer ces cases…** sous les cases (l'app s'ouvre sur ce courrier, et la fenêtre se met à jour quand on y revient) ; ou dans l'app, **Mes courriers >** le courrier **> onglet « Ce que je cherche »** : boutons + Case, + Champ, + Liste et ✕. Le lien **Options avancées** donne le reste (déplacer, changer le type, choisir les phrases, mode texte).
 
 Le bouton « Écrire en mode texte » donne la même liste en texte, une ligne par élément :
 
 | Ligne | Dans Ctrl+Alt+M | Dans le courrier |
 |---|---|---|
 | `# Signes diurnes` | un titre de groupe | « Signes diurnes : … » |
-| `[ ] Asthénie` | une case : 1 clic présent (vert), 2 clics absent (rouge), 3 clics rien | « asthénie » ou « pas d'asthénie » |
+| `[ ] Asthénie` | une case : cochée = présent ; non cochée = rien, ou « pas de … » si « Écrire aussi ce qui n'est pas coché » est coché | « asthénie » ou « pas d'asthénie » |
 | `[ ] Signe de Tinel = Tinel positif \| Tinel négatif` | une case avec ses phrases | « Tinel positif » ou « Tinel négatif » |
 | `Score d'Epworth : ___ /24` | un champ | « score d'Epworth à 14/24 » |
 | `Côté : ( ) droit \| gauche \| bilatéral` | une liste de choix | « côté droit » |
