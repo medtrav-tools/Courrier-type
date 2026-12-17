@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Courrier MT : réglages</title>
+<title>Courrier MT</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ff4f00'/%3E%3Cpath d='M7 10h18v13H7z' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M7 10l9 7 9-7' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#111,#ececec);--soft:light-dark(#5b5e66,#a3a6ad);--panel:light-dark(#fff,#1e2023);--line:light-dark(#d3d5d9,#2e3135);--acc:#ff4f00;--accs:light-dark(rgba(255,79,0,.11),rgba(255,79,0,.2))}
 *{box-sizing:border-box;min-width:0}
@@ -97,7 +98,7 @@ const P={
  F:{civ:'Mme',nom:'DUPONT Hinano',age:52,poste:'aide-soignante',emp:'Clinique Exemple',visite:'visite périodique',delai:'3 mois'},
  H:{civ:'M.',nom:'MARTIN Teva',age:47,poste:"conducteur d'engins",emp:'Société Exemple',visite:'visite périodique',delai:'3 mois'}
 };
-const st={step:0,done:false,tu:true,g:'F',sel:null,ch:{},cu:{},masques:[],zones:false,id:'',detecte:false,existant:false,
+const st={step:0,done:false,accueil:false,tu:true,g:'F',sel:null,ch:{},cu:{},masques:[],zones:false,id:'',detecte:false,existant:false,
  med:{},sig:null,blocs:[],motifs:[],err:''};
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -178,16 +179,17 @@ function vPret(){
 function vDone(){
  const n=st.motifs.filter(m=>!st.masques.includes(m.nom)).length;
  return `<div class="card done"><div class="ck"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
- <h2 style="font-size:30px">C'est prêt.</h2><p class="empty">Au quotidien : dossier salarié ouvert, <b>Ctrl+Alt+M</b>, tu valides, le courrier s'ouvre dans Word.</p>
+ <h2 style="font-size:30px">${st.accueil?esc(st.med.nom_entete||'Courrier MT'):'C\'est prêt.'}</h2><p class="empty">Au quotidien : dossier salarié ouvert, <b>Ctrl+Alt+M</b>, tu valides, le courrier s'ouvre dans Word.</p>
  <div class="sum"><div><small>Ton</small>${st.tu?'Tutoiement':'Vouvoiement'}</div><div><small>Appel</small>${esc(rendu('appel'))}</div><div><small>Fin</small>${esc(rendu('formule'))}</div><div><small>Motifs</small>${n} sur ${st.motifs.length}</div></div>
- <div class="row" style="justify-content:center"><button id="restyle">Revoir mon style</button><button id="again">Tout revoir</button></div>
- <p class="note">Tu peux fermer cet onglet. Pour changer plus tard : raccourci « Courrier MT - réglages » sur le Bureau.</p></div>`;
+ <div class="row" style="justify-content:center"><button id="aller0">Mon profil</button><button id="aller1">Mon style</button><button id="aller2">Motifs et zones</button><button id="maj">Mettre à jour</button></div>
+ <p class="note" id="majetat">Tu peux fermer cette fenêtre : tout est enregistré.</p></div>`;
 }
 function render(){
  const s=st.step;
  [...$('steps').children].forEach((d,i)=>d.className=st.done||i<s?'ok':i===s?'on':'');
- $('titre').textContent=st.done?'Courrier MT':[st.existant?'Mes réglages':'Bienvenue dans Courrier MT','Ta façon d\'écrire','Dernière étape'][s];
- $('soustitre').textContent=st.done?'Réglages enregistrés.':[st.existant?'Tes réglages actuels. Change ce que tu veux, puis Suivant.':'Trois écrans, deux minutes. Tout est déjà rempli : si ça te va, clique sur Suivant.','Voici un courrier type à ton style. Clique sur une phrase surlignée pour la changer.','Choisis tes motifs et règle la lecture de l\'écran.'][s];
+ $('titre').textContent=st.done?(st.accueil?'Mes réglages':'Courrier MT'):[st.existant?'Mes réglages':'Bienvenue dans Courrier MT','Ta façon d\'écrire','Dernière étape'][s];
+ $('soustitre').textContent=st.done?(st.accueil?'Tout est en place. Change ce que tu veux.':'Réglages enregistrés.'):[st.existant?'Tes réglages actuels. Change ce que tu veux, puis Suivant.':'Trois écrans, deux minutes. Tout est déjà rempli : si ça te va, clique sur Suivant.','Voici un courrier type à ton style. Clique sur une phrase surlignée pour la changer.','Choisis tes motifs et règle la lecture de l\'écran.'][s];
+ $('steps').style.display=st.done&&st.accueil?'none':'';
  $('main').innerHTML=(st.err?`<div class="err" role="alert">${esc(st.err)}</div>`:'')+(st.done?vDone():[vMoi,vStyle,vPret][s]());
  $('nav').style.display=st.done?'none':'flex';
  $('prev').style.visibility=s?'visible':'hidden';
@@ -215,8 +217,8 @@ main.addEventListener('click',async e=>{
  else if(id==='close'){st.sel=null;refresh()}
  else if(id==='reset'){delete st.ch[st.sel];delete st.cu[st.sel];refresh()}
  else if(id==='zones'){try{await api('/api/zones',{});$('zetat').textContent='Le réglage s\'ouvre dans une autre fenêtre. Reviens ici quand c\'est fini.'}catch(x){st.err=x.message;render()}}
- else if(id==='restyle'){st.done=false;st.step=1;render()}
- else if(id==='again'){st.done=false;st.step=0;st.sel=null;render()}
+ else if(/^aller\d$/.test(id)){st.done=false;st.step=+id.slice(5);st.sel=null;render()}
+ else if(id==='maj'){try{await api('/api/maj',{});$('majetat').textContent='La mise à jour s\'ouvre dans une autre fenêtre. Rouvre Courrier MT ensuite.'}catch(x){st.err=x.message;render()}}
 });
 main.addEventListener('keydown',e=>{const t=e.target.closest('[data-k]');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();st.sel=t.dataset.k;refresh()}});
 main.addEventListener('input',e=>{
@@ -237,6 +239,7 @@ $('next').onclick=async()=>{
  const b=$('next');b.disabled=true;
  try{await enregistrer();st.err='';if(st.step<2){st.step++;st.sel=null}else st.done=true}
  catch(x){st.err='Réglages non enregistrés : '+x.message}
+ if(st.done)st.accueil=false;
  b.disabled=false;render();scrollTo(0,0);
 };
 $('prev').onclick=()=>{if(st.step>0){st.step--;st.sel=null;render();scrollTo(0,0)}};
@@ -249,8 +252,9 @@ setInterval(async()=>{if(st.step===2&&!st.done&&!st.zones){try{const z=await api
   const d=await api('/api/etat');
   Object.assign(st,{id:d.id||'',detecte:!!d.detecte,existant:!!d.existant,med:d.profil||{},sig:d.signature||null,blocs:d.blocs||[],motifs:d.motifs||[],masques:d.motifs_masques||[],zones:!!d.zones});
   if(d.style){st.tu=d.style.tu!==false;st.ch=d.style.choix||{};st.cu=d.style.perso||{}}
+  if(st.existant&&d.style){st.done=true;st.accueil=true}
   render();
- }catch(x){$('soustitre').textContent='';$('main').innerHTML=`<div class="err" role="alert">Impossible de lire les réglages (${esc(x.message)}). Relance le raccourci « Courrier MT - réglages ».</div>`;$('nav').style.display='none'}
+ }catch(x){$('soustitre').textContent='';$('main').innerHTML=`<div class="err" role="alert">Impossible de lire les réglages (${esc(x.message)}). Relance Courrier MT depuis le Bureau.</div>`;$('nav').style.display='none'}
 })();
 }
 </script>

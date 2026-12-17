@@ -1,6 +1,6 @@
 ﻿# Assistant de réglage (première installation, puis « Mes réglages »).
-# Une petite page s'ouvre dans le navigateur, servie par ce script sur le poste lui-même (localhost) :
-# rien n'est envoyé sur internet. Le script s'arrête seul 10 minutes après la fermeture de la page.
+# L'app s'ouvre dans sa propre fenêtre (Edge en mode application, sans barre d'adresse), servie par ce
+# script sur le poste lui-même (localhost) : rien n'est envoyé sur internet. Fermer la fenêtre arrête le script.
 
 . (Join-Path $PSScriptRoot 'commun.ps1')
 $ErrorActionPreference = 'Stop'
@@ -108,6 +108,21 @@ function Save-Signature($d) {
     Remove-ExempleLocal
 }
 
+function Start-MiseAJour { Start-Process (Join-Path $Racine 'METTRE A JOUR.cmd') -WorkingDirectory $Racine }
+
+# Fenêtre d'application : Edge (ou Chrome) avec --app, profil séparé pour que la fenêtre soit bien la nôtre
+function Open-Fenetre([string]$url) {
+    $candidats = @()
+    foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles) | Where-Object { $_ }) { $candidats += Join-Path $base 'Microsoft\Edge\Application\msedge.exe' }
+    foreach ($base in @($env:ProgramFiles, $env:LOCALAPPDATA) | Where-Object { $_ }) { $candidats += Join-Path $base 'Google\Chrome\Application\chrome.exe' }
+    $nav = $candidats | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if (-not $nav) { Start-Process $url; return $null }
+    $profil = Join-Path $env:LOCALAPPDATA 'CourrierMT\fenetre'
+    $l = [Math]::Min(1240, [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Width - 80)
+    $h = [Math]::Min(900, [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height - 60)
+    return Start-Process $nav -PassThru -ArgumentList @("--app=$url", "--user-data-dir=`"$profil`"", "--window-size=$l,$h", '--no-first-run', '--no-default-browser-check', '--disable-sync')
+}
+
 function Start-ReglageZones {
     $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     Start-Process $ps -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $PSScriptRoot 'Reglage-zones.ps1') + '"'))
@@ -137,7 +152,9 @@ function Invoke-Requete($ctx) {
         Send-Octets $ctx ([IO.File]::ReadAllBytes($Page)) 'text/html; charset=utf-8'; return
     }
     # Seule la page ouverte par ce script (qui connaît le jeton) peut lire ou modifier les réglages
-    if ($ctx.Request.Headers['X-Jeton'] -ne $Jeton) { Send-Json $ctx @{ erreur = 'Accès refusé' } 403; return }
+    $jetonRecu = $ctx.Request.Headers['X-Jeton']
+    if (-not $jetonRecu) { $jetonRecu = $ctx.Request.QueryString['t'] }
+    if ($jetonRecu -ne $Jeton) { Send-Json $ctx @{ erreur = 'Accès refusé' } 403; return }
     switch ("$methode $chemin") {
         'GET /api/etat'        { Send-Json $ctx (Get-Etat) }
         'POST /api/enregistrer' { Save-Reglages (Read-Corps $ctx); Send-Json $ctx @{ ok = $true } }
@@ -145,6 +162,7 @@ function Invoke-Requete($ctx) {
         'POST /api/zones'      { Start-ReglageZones; Send-Json $ctx @{ ok = $true } }
         'GET /api/zones'       { Send-Json $ctx @{ zones = (Test-Path $FichierZones) } }
         'POST /api/ping'       { Send-Json $ctx @{ ok = $true } }
+        'POST /api/maj'        { Start-MiseAJour; Send-Json $ctx @{ ok = $true } }
         default                { Send-Json $ctx @{ erreur = 'Introuvable' } 404 }
     }
 }
@@ -161,11 +179,14 @@ try {
     $http = New-Object Net.HttpListener
     $http.Prefixes.Add("http://localhost:$port/")
     $http.Start()
-    Start-Process "http://localhost:$port/?t=$Jeton"
+    $fenetre = Open-Fenetre "http://localhost:$port/?t=$Jeton"
     $dernier = Get-Date
     while ($http.IsListening) {
         $attente = $http.GetContextAsync()
         while (-not $attente.AsyncWaitHandle.WaitOne(1000)) {
+            # Fenêtre fermée : on s'arrête. (Si Edge a passé la main à une fenêtre déjà ouverte, le processus
+            # lancé se termine tout de suite : on se fie alors au délai d'inactivité.)
+            if ($fenetre -and $fenetre.HasExited -and ($fenetre.ExitTime - $fenetre.StartTime).TotalSeconds -gt 10) { return }
             if (((Get-Date) - $dernier).TotalMinutes -gt 10) { return }
         }
         $ctx = $attente.Result

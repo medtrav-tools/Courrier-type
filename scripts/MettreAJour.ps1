@@ -29,6 +29,9 @@ try {
         if (Test-Path $s) { Copy-Item $s (Join-Path $racine $f) -Force }
     }
     Get-ChildItem $racine -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
+    # Raccourcis à jour (une seule icône sur le Bureau, le reste dans le menu Démarrer)
+    $inst = Join-Path $racine 'scripts\Installer.ps1'
+    if (Test-Path $inst) { & $inst -Silencieux | Out-Null }
 
     $apres = ''
     if (Test-Path $fv) { $apres = (Get-Content $fv -Raw).Trim() }

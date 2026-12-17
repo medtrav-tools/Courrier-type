@@ -16,18 +16,16 @@ Tout fonctionne **en local** : capture d'écran en mémoire, reconnaissance de t
 ## Installation
 
 1. Télécharger le dépôt (bouton **Code > Download ZIP**), faire clic droit sur le zip > Propriétés > **Débloquer**, puis décompresser.
-2. Ouvrir le logiciel métier sur un dossier salarié, puis double-cliquer sur `INSTALLER.cmd`. Cinq raccourcis apparaissent sur le Bureau :
-   - **Courrier MT** (Ctrl+Alt+M) ;
-   - **Aptitude MT** (Ctrl+Alt+A) ;
-   - **réglages** ;
-   - **réglage des zones** ;
-   - **mise à jour**.
-3. L'**assistant de réglage** s'ouvre dans le navigateur. Il compte trois écrans et prend deux minutes :
+2. Ouvrir le logiciel métier sur un dossier salarié, puis double-cliquer sur `INSTALLER.cmd`. Une seule icône apparaît sur le Bureau, **Courrier MT** (l'app de réglage). Les autres raccourcis sont dans le menu **Démarrer > Courrier MT** :
+   - **Ctrl+Alt+M** : courrier au confrère ;
+   - **Ctrl+Alt+A** : attestation d'aptitude ;
+   - réglage des zones, mise à jour.
+3. L'**app Courrier MT** s'ouvre dans sa propre fenêtre. La première fois, elle déroule un assistant en trois écrans (deux minutes) :
    - **Moi** : coordonnées et signature. Le nom est lu dans la barre de titre du logiciel ;
    - **Mon style** : un courrier d'exemple ; on clique sur une phrase pour choisir sa formulation (tutoiement ou vouvoiement, formule d'appel, ouverture, demande, suivi, remerciement, formule finale). Le choix s'applique à tous les courriers ;
    - **C'est prêt** : choix des motifs et réglage des zones de lecture.
 
-Pour tout changer plus tard : raccourci **Courrier MT - réglages**. La page est servie par le poste lui-même (adresse `localhost`) : rien ne part sur internet.
+Ensuite, l'icône **Courrier MT** ouvre l'écran d'accueil : profil, style, motifs et zones, mise à jour. L'app est servie par le poste lui-même (adresse `localhost`, fenêtre Edge sans barre d'adresse) : rien ne part sur internet.
 
 ## Personnalisation (dossier `local/`, jamais versionné)
 
@@ -51,7 +49,7 @@ Le motif ne contient que la partie médicale. Les phrases propres à chaque méd
 
 Double-cliquer sur le raccourci **Courrier MT - mise à jour** (ou `METTRE A JOUR.cmd`) : la dernière version est téléchargée depuis GitHub. Le dossier `local` n'est jamais modifié.
 
-Après la mise à jour qui ajoute l'assistant, relancer une fois `INSTALLER.cmd` pour créer le raccourci **Courrier MT - réglages**.
+La mise à jour range aussi les raccourcis : une icône sur le Bureau, le reste dans le menu Démarrer.
 
 Un modèle Word personnel (`local\modeles\Courrier.dotx`) garde sa mise en page : les lignes « Cher(e) confrère, » et « Confraternellement, » y sont remplacées par les formules choisies.
 
