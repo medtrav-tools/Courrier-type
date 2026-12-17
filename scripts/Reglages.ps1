@@ -1,6 +1,8 @@
 ﻿# Assistant de réglage (première installation, puis « Mes réglages »).
 # L'app s'ouvre dans sa propre fenêtre (Edge en mode application, sans barre d'adresse), servie par ce
 # script sur le poste lui-même (localhost) : rien n'est envoyé sur internet. Le script s'arrête peu après la fermeture.
+# -Motif <nom> : ouvre directement les cases « Ce que je cherche » de ce courrier (bouton de Ctrl+Alt+M).
+param([string]$Motif = '')
 
 . (Join-Path $PSScriptRoot 'commun.ps1')
 $ErrorActionPreference = 'Stop'
@@ -232,7 +234,9 @@ try {
     $http = New-Object Net.HttpListener
     $http.Prefixes.Add("http://localhost:$port/")
     $http.Start()
-    Open-Fenetre "http://localhost:$port/?t=$Jeton"
+    $url = "http://localhost:$port/?t=$Jeton"
+    if ($Motif) { $url += '&motif=' + [uri]::EscapeDataString($Motif) }
+    Open-Fenetre $url
     $dernier = Get-Date
     while ($http.IsListening) {
         $attente = $http.GetContextAsync()

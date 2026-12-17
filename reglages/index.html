@@ -90,8 +90,25 @@ nav .hint{color:var(--soft);font-size:14px;flex:1;text-align:center}
 .badge.perso{background:var(--accs);color:var(--ink)}
 .ed3{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
 @media(min-width:1150px){.ed3{grid-template-columns:minmax(0,1fr) 300px}.ed3 .aide{position:sticky;top:16px}}
-.recueil{margin-top:14px}.recueil textarea{font-family:Consolas,monospace;font-size:14px;line-height:1.5}
+.onglets{display:flex;gap:6px;margin:0 0 12px;border-bottom:2px solid var(--line)}
+.onglets button{border:0;border-radius:10px 10px 0 0;background:none;min-height:44px;padding:0 18px;font-weight:600;color:var(--soft);margin-bottom:-2px;border-bottom:3px solid transparent}
+.onglets button.on{color:var(--ink);border-bottom-color:var(--acc);background:var(--panel)}
+.onglets .nb{display:inline-block;min-width:22px;padding:0 7px;margin-left:6px;border-radius:11px;background:var(--acc);color:#fff;font-size:13px;line-height:22px}
+.recueil textarea{font-family:Consolas,monospace;font-size:14px;line-height:1.5}
 .syntaxe{margin:0 0 10px;padding-left:18px;font-size:14px}.syntaxe code{background:var(--bg);padding:1px 5px;border-radius:4px}
+.grp{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 14px;background:var(--bg)}
+.grp-t{display:flex;gap:8px;align-items:center;margin-bottom:8px}.grp-t input{font-weight:700}
+.itm{background:var(--panel);border-radius:9px;padding:8px;margin:0 0 6px}
+.itm-l{display:flex;gap:6px;align-items:center}
+.itm-l select{font:inherit;font-size:14px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 6px;flex:0 0 auto}
+.itm input,.grp-t input{padding:8px 10px;font-size:15px}
+.ic{flex:0 0 auto;min-height:36px;min-width:36px;padding:0;border-radius:8px;font-size:15px}
+.ic.del{color:#b3261e}
+.itm details{margin-top:6px;font-size:14px}.itm summary{cursor:pointer;color:var(--soft)}
+.det{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}.det label{font-size:13px;margin:0 0 2px}
+@media(max-width:700px){.det{grid-template-columns:1fr}}
+.ajout{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.ajout button{min-height:38px;font-size:14px}
 .barre{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
 .barre>div{flex:1 1 200px}
 .barre select{font:inherit;font-size:16px;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px}
@@ -241,9 +258,83 @@ const RE_RECUEIL=/^[ \t]*-{3,}[ \t]*recueil\b.*$/im;
 function decouper(texte){texte=(texte||'').replace(/\r/g,'');let recueil='';const m=RE_RECUEIL.exec(texte);if(m){recueil=texte.slice(m.index+m[0].length).replace(/^\n+|\s+$/g,'');texte=texte.slice(0,m.index)}
  const l=texte.split('\n');let objet='';if(l.length&&/^\s*Objet\s*:/i.test(l[0])){objet=l.shift().replace(/^\s*Objet\s*:\s*/i,'').trim()}while(l.length&&!l[0].trim())l.shift();return {objet,corps:l.join('\n').trim(),recueil}}
 const assembler=ed=>`Objet : ${ed.objet.trim()}\n\n${ed.corps.trim()}\n`+((ed.recueil||'').trim()?`\n--- Recueil ---\n${ed.recueil.trim()}\n`:'');
+// ---- Recueil en clair <-> structure (même lecture que Read-Recueil dans commun.ps1) ----
+function lireRecueil(txt){
+ const gs=[];let g=null;
+ for(let l of (txt||'').split('\n')){l=l.trim();if(!l||l.startsWith('//'))continue;
+  let m=/^#+\s*(.*)$/.exec(l);if(m){g={titre:m[1].trim(),items:[]};gs.push(g);continue}
+  if(!g){g={titre:'',items:[]};gs.push(g)}
+  let modele='';m=/^(.+?)\s+=\s+(.+)$/.exec(l);if(m){l=m[1].trim();modele=m[2].trim()}
+  if((m=/^(.+?)\s*:\s*\(\s*\)\s*(.+)$/.exec(l)))g.items.push({type:'choix',libelle:m[1].trim(),options:m[2].split('|').map(x=>x.trim()).filter(Boolean).join(' | '),modele});
+  else if((m=/^(.+?)\s*:?\s*_{3,}\s*(.*)$/.exec(l)))g.items.push({type:'champ',libelle:m[1].trim(),unite:m[2].trim(),modele});
+  else{const lib=l.replace(/^\[\s*[xX ]?\s*\]\s*/,'').trim();const p=modele.split('|');if(lib)g.items.push({type:'case',libelle:lib,oui:(modele?p[0]:'').trim(),non:(p[1]||'').trim()})}
+ }
+ return gs;
+}
+function ecrireRecueil(gs){
+ const out=[];
+ for(const g of gs){const items=g.items.filter(i=>i.libelle.trim());if(!items.length&&!g.titre.trim())continue;
+  out.push('# '+g.titre.trim());
+  for(const i of items){const lib=i.libelle.trim().replace(/\s+=\s+/g,' – ');
+   if(i.type==='case'){const o=(i.oui||'').trim(),n=(i.non||'').trim();out.push('[ ] '+lib+(o||n?' = '+o+(n?' | '+n:''):''))}
+   else if(i.type==='champ')out.push(lib+' : ___'+((i.unite||'').trim()?' '+i.unite.trim():'')+((i.modele||'').trim()?' = '+i.modele.trim():''));
+   else out.push(lib+' : ( ) '+((i.options||'').trim()||'oui | non')+((i.modele||'').trim()?' = '+i.modele.trim():''))}
+  out.push('')}
+ return out.join('\n').trim();
+}
+const nbCases=ed=>lireRecueil(ed.recueil).reduce((n,g)=>n+g.items.length,0);
+function itemHtml(it,gi,ii,n){
+ const a=`data-g="${gi}" data-i2="${ii}"`,f=(k,lab,ph)=>`<div><label>${lab}</label><input type="text" ${a} data-rf="${k}" value="${esc(it[k]||'')}" placeholder="${esc(ph||'')}"></div>`;
+ const lib=it.libelle.trim(),min=lib&&!/^[A-ZÀ-Ý]{2}/.test(lib)?lib[0].toLowerCase()+lib.slice(1):lib;
+ let det='',ouvert=false;
+ if(it.type==='case'){det=f('oui','Si présent, écrire',min||'ex. : ronflements')+f('non','Si absent, écrire',min?(/^[aeiouyéèêëàâîïôûh]/i.test(min)?"pas d'":'pas de ')+min:'ex. : pas de ronflement');ouvert=!!(it.oui||it.non)}
+ else if(it.type==='champ'){det=f('unite','Unité','ex. : /24, cm, mUI/L')+f('modele','Phrase ({} = la valeur)',min?min+' à {}'+(it.unite?' '+it.unite:''):'ex. : évoluant depuis {}');ouvert=!!it.modele}
+ else{det=f('options','Choix, séparés par |','droit | gauche | bilatéral')+f('modele','Phrase ({} = le choix)',min?min+' {}':'ex. : hypoacousie {}');ouvert=true}
+ return `<div class="itm"><div class="itm-l"><select ${a} data-rt aria-label="Type">${[['case','☐ Case'],['champ','✎ Champ'],['choix','▾ Liste']].map(([v,l])=>`<option value="${v}"${it.type===v?' selected':''}>${l}</option>`).join('')}</select>
+ <input type="text" ${a} data-rf="libelle" value="${esc(it.libelle)}" placeholder="${it.type==='case'?'ex. : Ronflements':it.type==='champ'?"ex. : Score d'Epworth":'ex. : Côté'}" aria-label="Intitulé">
+ <button class="ic" data-r="haut" ${a} title="Monter"${ii?'':' disabled'}>↑</button><button class="ic" data-r="bas" ${a} title="Descendre"${ii<n-1?'':' disabled'}>↓</button><button class="ic del" data-r="suppr" ${a} title="Supprimer">✕</button></div>
+ <details${ouvert?' open':''}><summary>Ce qui s'écrit dans le courrier</summary><div class="det">${det}</div></details></div>`;
+}
+function vRecueil(){
+ const ed=st.ed;
+ if(st.recTexte)return `<div class="card recueil"><div class="grp-t" style="justify-content:space-between"><h2 style="margin:0">Ce que je cherche (texte)</h2><button id="rvisuel">Revenir aux cases</button></div>
+  <ul class="empty syntaxe"><li><code># Signes diurnes</code> : un titre de groupe</li><li><code>[ ] Asthénie</code> : une case</li>
+  <li><code>[ ] Signe de Tinel = Tinel positif | Tinel négatif</code> : une case avec ses phrases</li><li><code>Score d'Epworth : ___ /24</code> : un champ</li>
+  <li><code>Côté : ( ) droit | gauche | bilatéral</code> : une liste</li><li><code>Depuis : ___ = évoluant depuis {}</code> : la phrase d'un champ</li></ul>
+  <textarea id="mrecueil" rows="18" spellcheck="true">${esc(ed.recueil||'')}</textarea></div>`;
+ if(!st.rg)st.rg=lireRecueil(ed.recueil);
+ const gs=st.rg;
+ return `<div class="card recueil"><h2>Ce que je cherche</h2>
+ <p class="auto" style="margin:0 0 12px">Ces cases s'affichent dans Ctrl+Alt+M quand tu choisis ce courrier. Dans la fenêtre : 1 clic = présent, 2 clics = absent (« pas de … »), 3 clics = non mentionné. Ce que tu coches s'écrit dans le courrier, groupe par groupe.</p>
+ ${gs.map((g,gi)=>`<div class="grp"><div class="grp-t"><input type="text" data-g="${gi}" data-rgt value="${esc(g.titre)}" placeholder="Titre du groupe (ex. : Signes diurnes)" aria-label="Titre du groupe">
+  <button class="ic" data-r="ghaut" data-g="${gi}" title="Monter le groupe"${gi?'':' disabled'}>↑</button><button class="ic" data-r="gbas" data-g="${gi}" title="Descendre le groupe"${gi<gs.length-1?'':' disabled'}>↓</button><button class="ic del" data-r="gsuppr" data-g="${gi}" title="Supprimer le groupe">✕</button></div>
+  ${g.items.map((it,ii)=>itemHtml(it,gi,ii,g.items.length)).join('')}
+  <div class="ajout"><button data-r="+case" data-g="${gi}">+ Case</button><button data-r="+champ" data-g="${gi}">+ Champ à remplir</button><button data-r="+choix" data-g="${gi}">+ Liste de choix</button></div></div>`).join('')}
+ <div class="ajout"><button class="go" data-r="+groupe">+ Ajouter un groupe</button><button id="rtexte">Écrire en mode texte</button></div></div>`;
+}
+function majRecueil(rerender){
+ st.ed.recueil=ecrireRecueil(st.rg);st.ed.sale=true;etatSale();
+ document.querySelectorAll('.feuille [data-tok="RECUEIL"]').forEach(x=>x.textContent=apercuRecueil());
+ const nb=document.querySelector('.onglets .nb');if(nb)nb.textContent=nbCases(st.ed);
+ if(rerender){const y=scrollY;render();scrollTo(0,y)}
+}
+function actionRecueil(t){
+ const gs=st.rg,gi=+t.dataset.g,ii=+t.dataset.i2,r=t.dataset.r,g=gs[gi];
+ const bouge=(arr,i,d)=>{const j=i+d;if(j<0||j>=arr.length)return;[arr[i],arr[j]]=[arr[j],arr[i]]};
+ if(r==='+groupe')gs.push({titre:'',items:[{type:'case',libelle:'',oui:'',non:''}]});
+ else if(r==='+case')g.items.push({type:'case',libelle:'',oui:'',non:''});
+ else if(r==='+champ')g.items.push({type:'champ',libelle:'',unite:'',modele:''});
+ else if(r==='+choix')g.items.push({type:'choix',libelle:'',options:'',modele:''});
+ else if(r==='suppr')g.items.splice(ii,1);
+ else if(r==='haut')bouge(g.items,ii,-1);else if(r==='bas')bouge(g.items,ii,1);
+ else if(r==='ghaut')bouge(gs,gi,-1);else if(r==='gbas')bouge(gs,gi,1);
+ else if(r==='gsuppr'){if(g.items.some(i=>i.libelle.trim())&&!confirm('Supprimer le groupe « '+(g.titre||'sans titre')+' » et ses '+g.items.length+' éléments ?'))return;gs.splice(gi,1)}
+ majRecueil(true);
+ if(r[0]==='+'){const ins=document.querySelectorAll(r==='+groupe'?'[data-rgt]':`[data-g="${gi}"][data-rf="libelle"]`);const el=ins[ins.length-1];if(el)el.focus()}
+}
 // Titres des groupes du recueil, pour l'aperçu de l'étiquette {RECUEIL}
 function apercuRecueil(){const r=(st.ed&&st.ed.recueil)||'',t=r.split('\n').map(x=>x.trim()).filter(x=>/^#/.test(x)).map(x=>x.replace(/^#+\s*/,''));return r.trim()?(t.length?t.join(' : … ')+' : … (selon tes coches)':'(selon tes coches)'):'(ce que tu coches : remplis « Ce que je cherche » sous le courrier)'}
-function ouvrirMotif(nom){const m=st.motifs.find(x=>x.nom===nom);if(!m)return;const d=decouper(m.texte);st.mc=nom;st.sel=null;st.ed={nom,ancien:nom,source:m.source,objet:d.objet,corps:d.corps,recueil:d.recueil,nouveau:false,sale:false,msg:''}}
+function ouvrirMotif(nom){const m=st.motifs.find(x=>x.nom===nom);if(!m)return;const d=decouper(m.texte);st.mc=nom;st.sel=null;st.rg=null;st.ed={nom,ancien:nom,source:m.source,objet:d.objet,corps:d.corps,recueil:d.recueil,nouveau:false,sale:false,msg:''}}
 function exemple(){const p=P[st.g],fem=st.g==='F';return {TYPE_VISITE:p.visite,CIVILITE:p.civ,NOM_PRENOM:p.nom,AGE:String(p.age),POSTE:p.poste,EMPLOYEUR:p.emp,TA1:'158/96',TA2:'154/94',PHRASE_TA2:', recontrôlée à 154/94 mmHg',IL_ELLE:fem?'Elle':'Il',LE_LA:fem?'la':'le',E:fem?'e':'',PHRASE_FRCV:"Pas d'autre facteur de risque cardiovasculaire retrouvé.",PHRASE_POSTE:"Son poste l'expose au port de charges lourdes.",RECUEIL:apercuRecueil(),PHRASE_APTITUDE:` Dans l'attente, je l'ai déclaré${fem?'e':''} apte avec restriction.`,DELAI:p.delai}}
 // Étiquette d'un champ : non modifiable au clavier, se supprime comme un mot
 function pill(tok){
@@ -267,6 +358,11 @@ function depuisHtml(el){
 function lireEditeur(){const c=$('mcorps');if(c&&st.ed)st.ed.corps=depuisHtml(c);const o=$('mobjet');if(o&&st.ed)st.ed.objet=o.textContent.replace(/\s+/g,' ').trim()}
 function aide(){
  if(st.sel)return panel();
+ if(st.onglet==='recueil')return `<div class="card"><h2>Comment faire</h2><ul class="empty">
+ <li><b>+ Case</b> : un signe à rechercher (présent / absent). <b>+ Champ</b> : une valeur à taper (score, TSH…). <b>+ Liste</b> : un choix (côté, localisation…).</li>
+ <li><b>✕</b> supprime, <b>↑ ↓</b> déplacent. Le titre du groupe ouvre la phrase dans le courrier.</li>
+ <li><b>Ce qui s'écrit dans le courrier</b> : facultatif. Laisse vide pour la phrase automatique (en gris).</li>
+ <li>Clique sur <b>Enregistrer</b> : les cases sont dans Ctrl+Alt+M dès la prochaine ouverture.</li></ul></div>`;
  return `<div class="card"><h2>Comment faire</h2><ul class="empty">
  <li><b>Clique dans le courrier</b> et écris, comme dans Word. L'objet aussi se modifie directement.</li>
  <li>Les <span class="pill">étiquettes bleues</span> se remplissent toutes seules avec le dossier du salarié. Pour en ajouter une : menu <b>Insérer</b>. Pour en retirer une : efface-la comme un mot.</li>
@@ -286,22 +382,14 @@ function vCourriers(){
   <div><label for="mins">Insérer à l'endroit du curseur</label><select id="mins"><option value="">Insérer…</option>${CHAMPS.map(([g,l])=>`<optgroup label="${esc(g)}">${l.map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('')}</optgroup>`).join('')}</select></div>
   <div style="flex:0 1 auto"><div class="seg" role="group" aria-label="Exemple"><span>Exemple avec</span><button id="gF" class="${st.g==='F'?'on':''}">salariée</button><button id="gH" class="${st.g==='H'?'on':''}">salarié</button></div></div></div>
   ${quoi?`<p class="auto" style="margin:0 0 10px">${esc(quoi)}</p>`:''}
-  <div class="paper feuille"><div class="head"><b>${esc(m.nom_entete)}</b><br>${esc(m.fonction)}</div>
+  <div class="onglets" role="tablist"><button role="tab" id="oCourrier" class="${st.onglet==='recueil'?'':'on'}">Le courrier</button><button role="tab" id="oRecueil" class="${st.onglet==='recueil'?'on':''}">Ce que je cherche (cases)<span class="nb">${nbCases(ed)}</span></button></div>
+  ${st.onglet==='recueil'?vRecueil():`<div class="paper feuille"><div class="head"><b>${esc(m.nom_entete)}</b><br>${esc(m.fonction)}</div>
   <p class="date">${esc(m.lieu?m.lieu+', le ':'Le ')}${esc(d)}</p>
   <p><b>Objet :</b> <span class="objet" id="mobjet" contenteditable="true" spellcheck="true">${esc(ed.objet)}</span></p>
   <p>${pillBloc('appel')}</p>
   <div class="ecrit" id="mcorps" contenteditable="true" spellcheck="true">${versHtml(ed.corps)}</div>
-  <p>${pillBloc('formule')}</p><div class="sig">${esc(m.nom_signature)}</div></div>
-  <div class="card recueil"><h2>Ce que je cherche</h2>
-  <p class="auto" style="margin:0 0 8px">Proposé en cases dans Ctrl+Alt+M quand tu choisis ce courrier ; ce que tu coches s'écrit à la place de l'étiquette « Ce que je cherche ». Une ligne par élément :</p>
-  <ul class="empty syntaxe"><li><code># Signes diurnes</code> : un titre de groupe</li>
-  <li><code>[ ] Asthénie</code> : une case. 1 clic = présent, 2 clics = absent (« pas d'asthénie »)</li>
-  <li><code>[ ] Signe de Tinel = Tinel positif | Tinel négatif</code> : la case avec ses phrases</li>
-  <li><code>Score d'Epworth : ___ /24</code> : un champ (« score d'Epworth à 14/24 »)</li>
-  <li><code>Côté : ( ) droit | gauche | bilatéral</code> : une liste de choix</li>
-  <li><code>Depuis : ___ = évoluant depuis {}</code> : la phrase du champ, {} = ce que tu tapes</li></ul>
-  <textarea id="mrecueil" rows="10" spellcheck="true" placeholder="# Signes recherchés&#10;[ ] Premier signe">${esc(ed.recueil||'')}</textarea></div>
-  ${ed.nouveau?'':`<label class="sw"><input type="checkbox" id="mvisible"${visible?' checked':''}> Proposer ce courrier dans Ctrl+Alt+M</label>`}
+  <p>${pillBloc('formule')}</p><div class="sig">${esc(m.nom_signature)}</div></div>`}
+    ${ed.nouveau?'':`<label class="sw"><input type="checkbox" id="mvisible"${visible?' checked':''}> Proposer ce courrier dans Ctrl+Alt+M</label>`}
   <div class="actions"><button class="go" id="msave">Enregistrer</button>${ed.nouveau?'<button id="mannul">Annuler</button>':`<button id="mdup">Dupliquer</button><button id="mexp">Exporter</button>${ed.source==='perso'?'<button id="msupp">Supprimer</button>':ed.source==='modifie'?'<button id="msupp">Revenir à la version commune</button>':''}`}<span class="etat" id="metat">${esc(ed.msg||(ed.sale?'Modifications non enregistrées':''))}</span></div>
   </div><div class="aide" id="maide">${aide()}</div></div>`;
  }
@@ -365,13 +453,17 @@ main.addEventListener('click',async e=>{
  const t=e.target.closest('[data-k],[data-i],[data-mc],[data-ins],button');if(!t)return;
  if(t.dataset.mc!==undefined){if(quitterSiSale()){ouvrirMotif(t.dataset.mc);st.err='';render()}return}
  if(st.vue==='courriers'){const id=t.id;
+  if(t.dataset.r){actionRecueil(t);return}
+  if(id==='oCourrier'||id==='oRecueil'){lireEditeur();st.onglet=id==='oRecueil'?'recueil':'courrier';st.sel=null;render();return}
+  if(id==='rtexte'){st.recTexte=true;render();return}
+  if(id==='rvisuel'){st.recTexte=false;st.rg=null;render();return}
   if(t.dataset.k){st.sel=t.dataset.k;majPhrases();return}
   if(t.dataset.i!==undefined){st.ch[st.sel]=+t.dataset.i;majPhrases();sauverStyleBientot();return}
   if(id==='close'){st.sel=null;majPhrases();return}
   if(id==='reset'){delete st.ch[st.sel];delete st.cu[st.sel];majPhrases();sauverStyleBientot();return}
   if(id==='gF'||id==='gH'){lireEditeur();st.g=id[1];render();return}
   if(id==='accueil'){if(quitterSiSale()){st.vue='';st.ed=null;st.mc=null;st.err='';render()}}
-  else if(id==='mnouveau'){if(quitterSiSale()){st.mc=null;st.sel=null;st.ed={nom:'',ancien:'',source:'perso',objet:'',corps:MODELE_NOUVEAU,recueil:RECUEIL_NOUVEAU,nouveau:true,sale:true,msg:''};st.err='';render();$('mnom').focus()}}
+  else if(id==='mnouveau'){if(quitterSiSale()){st.mc=null;st.sel=null;st.rg=null;st.onglet='courrier';st.ed={nom:'',ancien:'',source:'perso',objet:'',corps:MODELE_NOUVEAU,recueil:RECUEIL_NOUVEAU,nouveau:true,sale:true,msg:''};st.err='';render();$('mnom').focus()}}
   else if(id==='mannul'){st.ed=null;render()}
   else if(id==='msave'){await sauverMotif()}
   else if(id==='mdup'){lireEditeur();st.mc=null;st.ed={...st.ed,nom:st.ed.nom+' (copie)',ancien:'',source:'perso',nouveau:true,sale:true,msg:''};render();$('mnom').focus()}
@@ -402,7 +494,9 @@ main.addEventListener('input',e=>{
  if(st.vue==='courriers'&&st.ed){
   if(t.id==='mnom'){st.ed.nom=t.value;st.ed.sale=true;etatSale();return}
   if(t.id==='mobjet'||t.id==='mcorps'){st.ed.sale=true;etatSale();return}
-  if(t.id==='mrecueil'){st.ed.recueil=t.value;st.ed.sale=true;etatSale();document.querySelectorAll('.feuille [data-tok="RECUEIL"]').forEach(x=>x.textContent=apercuRecueil());return}
+  if(t.dataset.rf!==undefined){st.rg[+t.dataset.g].items[+t.dataset.i2][t.dataset.rf]=t.value;majRecueil(false);return}
+  if(t.dataset.rgt!==undefined){st.rg[+t.dataset.g].titre=t.value;majRecueil(false);return}
+  if(t.id==='mrecueil'){st.rg=null;st.ed.recueil=t.value;st.ed.sale=true;etatSale();document.querySelectorAll('.feuille [data-tok="RECUEIL"]').forEach(x=>x.textContent=apercuRecueil());return}
   if(t.id==='cu'){st.cu[st.sel]=t.value;st.ch[st.sel]='perso';document.querySelectorAll('.feuille [data-k="'+st.sel+'"]').forEach(x=>x.textContent=rendu(st.sel)||'(aucune phrase)');document.querySelectorAll('#maide .opt').forEach(o=>o.classList.remove('on'));sauverStyleBientot();return}
  }
  if(t.id==='cu'){st.cu[st.sel]=t.value;st.ch[st.sel]='perso';$('let').innerHTML=letter();document.querySelectorAll('.side .opt').forEach(o=>o.classList.remove('on'));return}
@@ -414,8 +508,9 @@ main.addEventListener('input',e=>{
 main.addEventListener('change',async e=>{
  const t=e.target;
  if(t.id==='mins'){const v=t.value;t.value='';if(v)insererChamp(v);return}
+ if(t.dataset.rt!==undefined){const it=st.rg[+t.dataset.g].items[+t.dataset.i2];it.type=t.value;majRecueil(true);return}
  if(t.id==='mvisible'){lireEditeur();const n=st.ed.ancien;st.masques=st.masques.filter(x=>x!==n);if(!t.checked)st.masques.push(n);try{await enregistrer();st.err=''}catch(x){st.err=x.message}render();return}
- if(t.id==='mimport'&&t.files[0]){if(!quitterSiSale())return;const f=t.files[0],texte=(await f.text()).replace(/^\ufeff/,''),d=decouper(texte);
+ if(t.id==='mimport'&&t.files[0]){if(!quitterSiSale())return;st.rg=null;const f=t.files[0],texte=(await f.text()).replace(/^\ufeff/,''),d=decouper(texte);
   st.mc=null;st.ed={nom:f.name.replace(/\.txt$/i,''),ancien:'',source:'perso',objet:d.objet,corps:d.corps,recueil:d.recueil,nouveau:true,sale:true,msg:'Importé : vérifie puis enregistre.'};render();return}
  if(t.id==='entete'&&t.files[0]){try{const r=await fetch('/api/entete',{method:'POST',headers:{'X-Jeton':JETON,'Content-Type':'application/octet-stream'},body:t.files[0]});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.erreur||r.status);st.entete=true;st.err=''}catch(x){st.err='Papier à en-tête non enregistré : '+x.message}render();return}
  if(t.id!=='file'||!t.files[0])return;
@@ -443,6 +538,9 @@ setInterval(async()=>{if(st.step===2&&!st.done&&!st.zones){try{const z=await api
   separerNoms();if(st.med.prenom||st.med.nom)composerNoms();
   if(d.style){st.tu=d.style.tu!==false;st.ch=d.style.choix||{};st.cu=d.style.perso||{}}
   if(st.existant&&d.style){st.done=true;st.accueil=true}
+  // Ouvert depuis Ctrl+Alt+M (« Modifier ces cases ») : directement sur les cases de ce courrier
+  const mq=new URLSearchParams(location.search).get('motif');
+  if(mq&&st.done&&st.motifs.some(x=>x.nom===mq)){st.vue='courriers';ouvrirMotif(mq);st.onglet='recueil'}
   render();
  }catch(x){$('soustitre').textContent='';$('main').innerHTML=`<div class="err" role="alert">Impossible de lire les réglages (${esc(x.message)}). Relance Courrier MT depuis le Bureau.</div>`;$('nav').style.display='none'}
 })();

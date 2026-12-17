@@ -96,7 +96,7 @@ $infos = @{}
 foreach ($m in $motifs) {
     $parts = Split-Motif ([IO.File]::ReadAllText($m.FullName, [Text.Encoding]::UTF8))
     $infos[$m.BaseName] = @{
-        corps = $parts.corps; groupes = @(Read-Recueil $parts.recueil)
+        corps = $parts.corps; recueil = $parts.recueil; groupes = @(Read-Recueil $parts.recueil)
         ta = $parts.corps -match '\{(TA1|TA2|PHRASE_TA2)\}'; frcv = $parts.corps -match '\{PHRASE_FRCV\}'
     }
 }
@@ -210,8 +210,14 @@ function Build-Recueil($groupes) {
     $pnlRec.Controls.Clear()
     $script:recCtrls = @()
     $script:cible = $pnlRec; $script:y = 0
+    $script:y = 4
+    $lien = New-Object System.Windows.Forms.LinkLabel
+    $lien.Text = $(if ($groupes.Count) { 'Ajouter, modifier ou supprimer ces cases…' } else { 'Ajouter des cases « Ce que je cherche » à ce courrier…' })
+    $lien.AutoSize = $true; $lien.Location = New-Object System.Drawing.Point 20, $script:y
+    $lien.Add_LinkClicked({ Open-EditeurCases })
+    $pnlRec.Controls.Add($lien); $script:y += 22
     if ($groupes.Count) {
-        $script:y = 6
+        $script:y += 2
         $l = New-Object System.Windows.Forms.Label
         $l.Text = '1 clic : présent (vert) · 2 clics : absent (rouge, « pas de … ») · 3 clics : non mentionné'
         $l.ForeColor = [System.Drawing.Color]::Gray; $l.AutoSize = $true
@@ -256,6 +262,23 @@ function Build-Recueil($groupes) {
     $pnlRec.Height = $script:y
     $pnlRec.ResumeLayout()
     $script:cible = $f
+}
+# « Modifier ces cases » : l'app Courrier MT s'ouvre sur ce courrier ; au retour dans cette fenêtre, les cases sont relues
+function Open-EditeurCases {
+    $f.TopMost = $false
+    $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    Start-Process $ps -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $PSScriptRoot 'Reglages.ps1') + '"'), '-Motif', ('"' + [string]$cbMotif.SelectedItem + '"'))
+}
+function Update-Motifs {
+    foreach ($m in @(Get-Motifs)) {
+        $parts = Split-Motif ([IO.File]::ReadAllText($m.FullName, [Text.Encoding]::UTF8))
+        $i = $infos[$m.BaseName]
+        if ($i -and $i.corps -eq $parts.corps -and $i.recueil -eq $parts.recueil) { continue }
+        $infos[$m.BaseName] = @{
+            corps = $parts.corps; recueil = $parts.recueil; groupes = @(Read-Recueil $parts.recueil)
+            ta = $parts.corps -match '\{(TA1|TA2|PHRASE_TA2)\}'; frcv = $parts.corps -match '\{PHRASE_FRCV\}'; change = $true
+        }
+    }
 }
 # Réponses d'un groupe : 'oui' / 'non' / '' pour une case, le texte saisi pour un champ ou une liste
 function Get-Reponses($ctrls) {
@@ -339,6 +362,16 @@ $f.AcceptButton = $btnOk; $f.CancelButton = $btnAnn
 # Tout ce qui est sous la partie du motif descend ou remonte quand on change de motif
 $script:apres = @(for ($i = $nbAvant; $i -lt $f.Controls.Count; $i++) { $f.Controls[$i] })
 $cbMotif.Add_SelectedIndexChanged({ $f.SuspendLayout(); Update-Zone; $f.ResumeLayout() })
+# Retour dans la fenêtre après « Modifier ces cases » : si le courrier affiché a changé, ses cases sont reconstruites
+$f.Add_Activated({
+    if ($f.TopMost) { return }
+    try { Update-Motifs } catch { return }
+    $i = $infos[[string]$cbMotif.SelectedItem]
+    if ($i -and $i.change) {
+        foreach ($k in @($infos.Keys)) { $infos[$k].change = $false }
+        $f.SuspendLayout(); Update-Zone; $f.ResumeLayout()
+    }
+})
 $btnOk.Add_Click({
     $manque = @()
     if (-not $cbCiv.SelectedItem) { $manque += 'civilité' }

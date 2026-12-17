@@ -49,7 +49,11 @@ Les courriers communs (`motifs\`) ne sont jamais modifiés : un changement crée
 
 ## Ce que je cherche (recueil par motif)
 
-Chaque courrier type peut proposer, dans Ctrl+Alt+M, une liste de ce qu'il faut rechercher pour ce motif (exemples fournis : SAOS, Goitre, Hypoacousie, Paresthésies). On la remplit dans **Mes courriers > Ce que je cherche**, une ligne par élément :
+Chaque courrier type peut proposer, dans Ctrl+Alt+M, une liste de ce qu'il faut rechercher pour ce motif (exemples fournis : SAOS, Goitre, Hypoacousie, Paresthésies).
+
+Pour ajouter, modifier ou supprimer des cases : dans Ctrl+Alt+M, lien **Ajouter, modifier ou supprimer ces cases…** sous les cases (l'app s'ouvre sur ce courrier, et la fenêtre se met à jour quand on y revient) ; ou dans l'app, **Mes courriers >** le courrier **> onglet « Ce que je cherche »** : boutons + Case, + Champ, + Liste, ✕, ↑ ↓.
+
+Le bouton « Écrire en mode texte » donne la même liste en texte, une ligne par élément :
 
 | Ligne | Dans Ctrl+Alt+M | Dans le courrier |
 |---|---|---|
