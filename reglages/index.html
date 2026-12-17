@@ -98,7 +98,7 @@ const P={
  F:{civ:'Mme',nom:'DUPONT Hinano',age:52,poste:'aide-soignante',emp:'Clinique Exemple',visite:'visite périodique',delai:'3 mois'},
  H:{civ:'M.',nom:'MARTIN Teva',age:47,poste:"conducteur d'engins",emp:'Société Exemple',visite:'visite périodique',delai:'3 mois'}
 };
-const st={step:0,done:false,accueil:false,tu:true,g:'F',sel:null,ch:{},cu:{},masques:[],zones:false,id:'',detecte:false,existant:false,
+const st={step:0,done:false,accueil:false,tu:true,g:'F',sel:null,ch:{},cu:{},masques:[],zones:false,entete:false,id:'',detecte:false,existant:false,
  med:{},sig:null,blocs:[],motifs:[],err:''};
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -167,7 +167,10 @@ function vMoi(){
  <div class="grid2">${fld('nom_entete','Nom en en-tête')}${fld('fonction','Fonction')}${fld('tel','Téléphone','tel')}${fld('mail','Mail','email')}${fld('lieu','Lieu','text','Pour « Papeete, le … »')}${fld('nom_signature','Nom sous la signature')}</div>
  <label>Signature</label>
  <label class="drop">${st.sig?`<img src="${esc(st.sig)}" alt="Signature"> Changer l'image`:'Dépose l\'image de ta signature ici, ou clique pour la choisir'}<input type="file" id="file" accept="image/png,image/jpeg"></label>
- <details><summary>Plus d'options : service, RPPS, dossier des courriers${st.detecte?', nom dans le logiciel':''}</summary><div class="grid2">${fld('service','Service')}${fld('rpps','Numéro RPPS')}${fld('dossier_courriers','Dossier des courriers','text','Vide : Documents\\Courriers')}${st.detecte?idBox:''}</div></details>
+ <details><summary>Plus d'options : service, RPPS, dossier des courriers${st.detecte?', nom dans le logiciel':''}</summary><div class="grid2">${fld('service','Service')}${fld('rpps','Numéro RPPS')}${fld('dossier_courriers','Dossier des courriers','text','Vide : Documents\\Courriers')}${st.detecte?idBox:''}</div> <label>Papier à en-tête personnel (sinon, celui du service)</label>
+ <label class="drop">${st.entete?'Ton papier à en-tête est en place. Cliquer pour le changer':'Dépose ton modèle Word (logo, adresse du service), ou clique pour le choisir'}<input type="file" id="entete" accept=".dotx,.docx"></label>
+ <p class="auto">Seuls l'en-tête, le pied de page et la police sont repris : le courrier est écrit par Courrier MT. ${st.entete?'<button class="reset" id="entdef">Revenir au modèle générique</button>':''}</p>
+</details>
  </div>`;
 }
 function vPret(){
@@ -214,6 +217,7 @@ main.addEventListener('click',async e=>{
  const id=t.id;
  if(id==='tu'||id==='vous'){st.tu=id==='tu';render()}
  else if(id==='gF'||id==='gH'){st.g=id[1];render()}
+ else if(id==='entdef'){try{await api('/api/entete-defaut',{});st.entete=false}catch(x){st.err=x.message}render()}
  else if(id==='close'){st.sel=null;refresh()}
  else if(id==='reset'){delete st.ch[st.sel];delete st.cu[st.sel];refresh()}
  else if(id==='zones'){try{await api('/api/zones',{});$('zetat').textContent='Le réglage s\'ouvre dans une autre fenêtre. Reviens ici quand c\'est fini.'}catch(x){st.err=x.message;render()}}
@@ -229,7 +233,9 @@ main.addEventListener('input',e=>{
  if(t.id in st.med)st.med[t.id]=t.value;
 });
 main.addEventListener('change',async e=>{
- const t=e.target;if(t.id!=='file'||!t.files[0])return;
+ const t=e.target;
+ if(t.id==='entete'&&t.files[0]){try{const r=await fetch('/api/entete',{method:'POST',headers:{'X-Jeton':JETON,'Content-Type':'application/octet-stream'},body:t.files[0]});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.erreur||r.status);st.entete=true;st.err=''}catch(x){st.err='Papier à en-tête non enregistré : '+x.message}render();return}
+ if(t.id!=='file'||!t.files[0])return;
  if(!st.id){st.err='Indique d\'abord ton nom dans le logiciel.';render();return}
  try{const data=await reduire(t.files[0]);await api('/api/signature',{id:st.id,data});st.sig=data;st.err=''}catch(x){st.err='Signature non enregistrée : '+x.message}
  render();
@@ -243,14 +249,14 @@ $('next').onclick=async()=>{
  b.disabled=false;render();scrollTo(0,0);
 };
 $('prev').onclick=()=>{if(st.step>0){st.step--;st.sel=null;render();scrollTo(0,0)}};
-// Le script du poste s'arrête 10 min après la dernière nouvelle de la page
-setInterval(()=>{api('/api/ping',{}).catch(()=>{})},60000);
+// Le script du poste s'arrête 2 min après la dernière nouvelle de la fenêtre
+setInterval(()=>{api('/api/ping',{}).catch(()=>{})},20000);
 setInterval(async()=>{if(st.step===2&&!st.done&&!st.zones){try{const z=await api('/api/zones');if(z.zones){st.zones=true;render()}}catch(x){}}},4000);
 
 (async()=>{
  try{
   const d=await api('/api/etat');
-  Object.assign(st,{id:d.id||'',detecte:!!d.detecte,existant:!!d.existant,med:d.profil||{},sig:d.signature||null,blocs:d.blocs||[],motifs:d.motifs||[],masques:d.motifs_masques||[],zones:!!d.zones});
+  Object.assign(st,{id:d.id||'',detecte:!!d.detecte,existant:!!d.existant,med:d.profil||{},sig:d.signature||null,blocs:d.blocs||[],motifs:d.motifs||[],masques:d.motifs_masques||[],zones:!!d.zones,entete:!!d.entete});
   if(d.style){st.tu=d.style.tu!==false;st.ch=d.style.choix||{};st.cu=d.style.perso||{}}
   if(st.existant&&d.style){st.done=true;st.accueil=true}
   render();

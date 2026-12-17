@@ -1,6 +1,6 @@
 ﻿# Assistant de réglage (première installation, puis « Mes réglages »).
 # L'app s'ouvre dans sa propre fenêtre (Edge en mode application, sans barre d'adresse), servie par ce
-# script sur le poste lui-même (localhost) : rien n'est envoyé sur internet. Fermer la fenêtre arrête le script.
+# script sur le poste lui-même (localhost) : rien n'est envoyé sur internet. Le script s'arrête peu après la fermeture.
 
 . (Join-Path $PSScriptRoot 'commun.ps1')
 $ErrorActionPreference = 'Stop'
@@ -62,6 +62,7 @@ function Get-Etat {
         blocs = @((Read-Json $FichierStyle).blocs)
         motifs = $motifs
         zones = (Test-Path $FichierZones)
+        entete = (Get-EntetePerso)
     }
 }
 
@@ -108,19 +109,31 @@ function Save-Signature($d) {
     Remove-ExempleLocal
 }
 
+# Papier à en-tête : un .dotx ou .docx dont on garde l'en-tête, le pied de page et la police
+function Save-Entete($ctx) {
+    $ms = New-Object IO.MemoryStream
+    $ctx.Request.InputStream.CopyTo($ms)
+    $octets = $ms.ToArray()
+    if ($octets.Length -lt 4 -or $octets[0] -ne 0x50 -or $octets[1] -ne 0x4B) { throw 'Fichier Word (.docx ou .dotx) attendu.' }
+    $d = Join-Path $DossierLocal 'modeles'
+    New-Item -ItemType Directory -Path $d -Force | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $d 'Courrier.dotx'), $octets)
+}
+function Get-EntetePerso { return (Test-Path (Join-Path $DossierLocal 'modeles\Courrier.dotx')) }
+
 function Start-MiseAJour { Start-Process (Join-Path $Racine 'METTRE A JOUR.cmd') -WorkingDirectory $Racine }
 
-# Fenêtre d'application : Edge (ou Chrome) avec --app, profil séparé pour que la fenêtre soit bien la nôtre
+# Fenêtre d'application : Edge (ou Chrome) avec --app, sur le profil habituel
+# (un profil séparé donnait une fenêtre noire au premier lancement)
 function Open-Fenetre([string]$url) {
     $candidats = @()
     foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles) | Where-Object { $_ }) { $candidats += Join-Path $base 'Microsoft\Edge\Application\msedge.exe' }
     foreach ($base in @($env:ProgramFiles, $env:LOCALAPPDATA) | Where-Object { $_ }) { $candidats += Join-Path $base 'Google\Chrome\Application\chrome.exe' }
     $nav = $candidats | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
     if (-not $nav) { Start-Process $url; return $null }
-    $profil = Join-Path $env:LOCALAPPDATA 'CourrierMT\fenetre'
     $l = [Math]::Min(1240, [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Width - 80)
     $h = [Math]::Min(900, [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height - 60)
-    return Start-Process $nav -PassThru -ArgumentList @("--app=$url", "--user-data-dir=`"$profil`"", "--window-size=$l,$h", '--no-first-run', '--no-default-browser-check', '--disable-sync')
+    Start-Process $nav -ArgumentList @("--app=$url", "--window-size=$l,$h")
 }
 
 function Start-ReglageZones {
@@ -163,6 +176,8 @@ function Invoke-Requete($ctx) {
         'GET /api/zones'       { Send-Json $ctx @{ zones = (Test-Path $FichierZones) } }
         'POST /api/ping'       { Send-Json $ctx @{ ok = $true } }
         'POST /api/maj'        { Start-MiseAJour; Send-Json $ctx @{ ok = $true } }
+        'POST /api/entete'     { Save-Entete $ctx; Send-Json $ctx @{ ok = $true } }
+        'POST /api/entete-defaut' { $f = Join-Path $DossierLocal 'modeles\Courrier.dotx'; if (Test-Path $f) { Remove-Item $f -Force }; Send-Json $ctx @{ ok = $true } }
         default                { Send-Json $ctx @{ erreur = 'Introuvable' } 404 }
     }
 }
@@ -179,15 +194,13 @@ try {
     $http = New-Object Net.HttpListener
     $http.Prefixes.Add("http://localhost:$port/")
     $http.Start()
-    $fenetre = Open-Fenetre "http://localhost:$port/?t=$Jeton"
+    Open-Fenetre "http://localhost:$port/?t=$Jeton"
     $dernier = Get-Date
     while ($http.IsListening) {
         $attente = $http.GetContextAsync()
         while (-not $attente.AsyncWaitHandle.WaitOne(1000)) {
-            # Fenêtre fermée : on s'arrête. (Si Edge a passé la main à une fenêtre déjà ouverte, le processus
-            # lancé se termine tout de suite : on se fie alors au délai d'inactivité.)
-            if ($fenetre -and $fenetre.HasExited -and ($fenetre.ExitTime - $fenetre.StartTime).TotalSeconds -gt 10) { return }
-            if (((Get-Date) - $dernier).TotalMinutes -gt 10) { return }
+            # La fenêtre donne des nouvelles toutes les 20 s : sans nouvelles depuis 2 min, elle est fermée
+            if (((Get-Date) - $dernier).TotalMinutes -gt 2) { return }
         }
         $ctx = $attente.Result
         $dernier = Get-Date

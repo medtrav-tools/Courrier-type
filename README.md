@@ -37,7 +37,9 @@ Ensuite, l'icône **Courrier MT** ouvre l'écran d'accueil : profil, style, moti
 | Base des métiers enrichie | `local\expositions.csv` |
 | Zones de lecture | `local\zones.json` (créé par le réglage) |
 
-Sans fichier dans `local\modeles\`, les modèles génériques de `modeles\` sont utilisés.
+Sans fichier dans `local\modeles\`, les modèles de `modeles\` sont utilisés.
+
+**Papier à en-tête des courriers** : `modeles\Courrier.dotx`, commun à tout le service et distribué par la mise à jour. Courrier MT en reprend l'en-tête, le pied de page et la police, et écrit lui-même le corps du courrier (coordonnées du médecin, date du jour, objet, texte, signature). Un médecin peut déposer un papier personnel dans l'app (Mon profil > Plus d'options).
 
 ## Ajouter un motif de courrier
 

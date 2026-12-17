@@ -294,68 +294,44 @@ $posteMaj = $poste
 if ($posteMaj) { $posteMaj = $posteMaj.Substring(0, 1).ToUpper() + $posteMaj.Substring(1) }
 $entreprise = (@($emp, $posteMaj) | Where-Object { $_ }) -join ' — '
 
-# ---------------- Word ----------------
+# ---------------- Courrier Word ----------------
+# Le courrier est écrit directement dans un .docx, sur le papier à en-tête (en-tête, pied de page, police)
+. (Join-Path $PSScriptRoot 'Word.ps1')
+function Get-Champ([string]$nom) { if (Test-Propriete $med $nom) { return [string]$med.$nom } return '' }
 try {
-    try { $word = [Runtime.InteropServices.Marshal]::GetActiveObject('Word.Application') } catch { $word = New-Object -ComObject Word.Application }
-    $word.Visible = $true
-    $doc = $word.Documents.Add($Modele)
+    $fonction = Get-Champ 'fonction'; if (-not $fonction) { $fonction = 'Médecin du travail' }
+    $gris = @{ couleur = '666666'; taille = 10 }
+    $entete = @(@{ t = (Get-Champ 'nom_entete'); f = @{ b = $true; couleur = '1B3A6B' } }, @{ t = $fonction; f = @{ i = $true; couleur = '666666'; taille = 10 } })
+    if (Get-Champ 'service') { $entete += @{ t = (Get-Champ 'service'); f = $gris } }
+    if (Get-Champ 'tel') { $entete += @{ t = "Tél. : $(Get-Champ 'tel')"; f = $gris } }
+    if (Get-Champ 'rpps') { $entete += @{ t = "RPPS : $(Get-Champ 'rpps')"; f = $gris } }
+    if (Get-Champ 'mail') { $entete += @{ t = "Email : $(Get-Champ 'mail')"; f = $gris } }
+    $png = if (Get-Champ 'signature') { Join-Path $DossierMedecins (Get-Champ 'signature') } else { '' }
 
-    function Set-Champ([string]$tag, [string]$texte) {
-        $col = $doc.SelectContentControlsByTag($tag)
-        for ($i = 1; $i -le $col.Count; $i++) { $col.Item($i).Range.Text = $texte }
-        return $col.Count
-    }
-    # Pour un modèle Word personnel sans champ prévu : on remplace le texte d'origine
-    function Set-TexteRemplace([string]$ancien, [string]$nouveau) {
-        $fd = $doc.Content.Find
-        $fd.ClearFormatting(); $fd.Replacement.ClearFormatting()
-        [void]$fd.Execute($ancien, $true, $false, $false, $false, $false, $true, 0, $false, $nouveau, 2)
-    }
-    [void](Set-Champ 'med_nom' $med.nom_entete)
-    [void](Set-Champ 'med_tel' ("Tél. : " + $med.tel))
-    [void](Set-Champ 'med_mail' ("Email : " + $med.mail))
-    [void](Set-Champ 'med_signature' $med.nom_signature)
-    if ((Test-Propriete $med 'fonction') -and $med.fonction) { [void](Set-Champ 'med_fonction' $med.fonction) }
-    if ((Test-Propriete $med 'service') -and $med.service) { [void](Set-Champ 'med_service' $med.service) }
-    $rpps = if (Test-Propriete $med 'rpps') { [string]$med.rpps } else { '' }
-    $ccRpps = $doc.SelectContentControlsByTag('med_rpps')
-    for ($i = $ccRpps.Count; $i -ge 1; $i--) {
-        if ($rpps.Trim()) { $ccRpps.Item($i).Range.Text = "RPPS : $($rpps.Trim())" } else { $ccRpps.Item($i).Range.Paragraphs.Item(1).Range.Delete() | Out-Null }
-    }
-    [void](Set-Champ 'lieu_date' $lieuDate)
-    [void](Set-Champ 'objet' $objet)
-    [void](Set-Champ 'concernant' $concernant)
-    [void](Set-Champ 'entreprise' $entreprise)
-    [void](Set-Champ 'corps' ($blocs -join "`r"))
-    if ($appel -and (Set-Champ 'appel' $appel) -eq 0) { Set-TexteRemplace 'Cher(e) confrère,' $appel }
-    if ($formule -and (Set-Champ 'formule' $formule) -eq 0) { Set-TexteRemplace 'Confraternellement,' $formule }
-
-    # Signature : insérée seulement ici, après validation
-    $sig = $doc.SelectContentControlsByTag('signature')
-    if ($sig.Count -ge 1) {
-        $cc = $sig.Item(1)
-        $cc.Range.Text = ''
-        $png = if ($med.signature) { Join-Path $DossierMedecins $med.signature } else { '' }
-        if ($png -and (Test-Path $png)) {
-            $img = $doc.InlineShapes.AddPicture($png, $false, $true, $cc.Range)
-            $img.LockAspectRatio = -1
-            $img.Height = 48
-        }
-    }
-    # On retire les champs : le courrier final est un document Word ordinaire
-    for ($i = $doc.ContentControls.Count; $i -ge 1; $i--) { $doc.ContentControls.Item($i).Delete($false) }
-
-    # Enregistrement immédiat
-    $dossier = if ($med.dossier_courriers) { [Environment]::ExpandEnvironmentVariables($med.dossier_courriers) } else { Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Courriers' }
+    $dossier = if (Get-Champ 'dossier_courriers') { [Environment]::ExpandEnvironmentVariables((Get-Champ 'dossier_courriers')) } else { Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Courriers' }
     if (-not (Test-Path $dossier)) { New-Item -ItemType Directory -Path $dossier | Out-Null }
     $morceaux = $nom -split '\s+'
     $prenom = if ($morceaux.Count -gt 1) { $morceaux[1] } else { '' }
     $nomFichier = ("{0}_{1}_{2}_{3}" -f $auj.ToString('yyyy-MM-dd'), $morceaux[0], $prenom, $motifNom) -replace '[\\/:*?"<>|]', '' -replace '\s+', '-' -replace '_+', '_'
     $chemin = Join-Path $dossier "$nomFichier.docx"; $n = 2
     while (Test-Path $chemin) { $chemin = Join-Path $dossier "$($nomFichier)_$n.docx"; $n++ }
-    $doc.SaveAs2($chemin, 16)
+
+    New-CourrierDocx $Modele $chemin @{
+        entete = $entete; lieu_date = $lieuDate; objet = $objet; concernant = $concernant; entreprise = $entreprise
+        appel = $appel; paragraphes = $blocs; formule = $formule
+        signature = $png; nom_signature = (Get-Champ 'nom_signature'); fonction = $fonction
+    }
+} catch {
+    Show-Message ("Le courrier n'a pas pu être créé :`n" + $_.Exception.Message) 'Courrier MT' 'Error'; exit
+}
+
+# Ouverture dans Word pour relecture (le fichier est déjà enregistré)
+try {
+    try { $word = [Runtime.InteropServices.Marshal]::GetActiveObject('Word.Application') } catch { $word = New-Object -ComObject Word.Application }
+    $word.Visible = $true
+    $doc = $word.Documents.Open($chemin)
     $doc.Activate()
     $word.Activate()
 } catch {
-    Show-Message ("Le courrier n'a pas pu être créé dans Word :`n" + $_.Exception.Message) 'Courrier MT' 'Error'
+    Start-Process $chemin
 }
