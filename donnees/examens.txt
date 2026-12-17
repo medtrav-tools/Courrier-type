@@ -1,6 +1,7 @@
 # Liste des examens du bon « Examens complémentaires prescrits » (Ctrl+Alt+O).
 # Une ligne par examen ; « # Titre » commence un groupe. Les lignes qui commencent par « // » sont ignorées.
 # Une version personnelle peut être déposée dans local\examens.txt : elle remplace celle-ci sur le poste.
+# Les noms doivent rester ceux du bon (scripts\Word.ps1, $GrilleBon) ; un examen ajouté ici s'imprime dans « Autres ».
 
 # Explorations fonctionnelles
 Audiogramme tonal
@@ -13,9 +14,9 @@ EFR
 
 # Imagerie
 Radiographie pulmonaire
-Radiographie des épaules
-Radiographie des hanches (face)
-Radiographie des genoux (profils)
+Radiographie épaules
+Radiographie hanches face
+Radiographie genoux profils
 
 # Biologie
 NFS-VS

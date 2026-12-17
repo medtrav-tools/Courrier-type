@@ -45,6 +45,18 @@ function Get-TailleImage([string]$chemin) {
         $h = ($o[20] -shl 24) -bor ($o[21] -shl 16) -bor ($o[22] -shl 8) -bor $o[23]
         return @($l, $h)
     }
+    # JPEG : taille lue dans le marqueur SOF
+    if ($o.Length -gt 4 -and $o[0] -eq 0xFF -and $o[1] -eq 0xD8) {
+        $i = 2
+        while ($i + 9 -lt $o.Length) {
+            if ($o[$i] -ne 0xFF) { $i++; continue }
+            $m = $o[$i + 1]
+            if ($m -ge 0xC0 -and $m -le 0xCF -and $m -notin 0xC4, 0xC8, 0xCC) {
+                return @((($o[$i + 7] -shl 8) -bor $o[$i + 8]), (($o[$i + 5] -shl 8) -bor $o[$i + 6]))
+            }
+            $i += 2 + (($o[$i + 2] -shl 8) -bor $o[$i + 3])
+        }
+    }
     return @(300, 100)
 }
 
@@ -176,117 +188,166 @@ function Write-DocxModele([string]$modele, [string]$sortie, [string]$corpsXml, [
 }
 
 # ---------- Bon « Examens complémentaires prescrits » (Ctrl+Alt+O) ----------
+# Reproduit le bon papier du SISTRA : A5 paysage, logo, titre, BON N°, lignes pointillées, cadre cachet/signature,
+# tableau des actes (la case après l'intitulé), mentions de bas de page.
 function New-CelluleXml([string]$contenu, [int]$largeur, [hashtable]$o = @{}) {
     $pr = "<w:tcW w:w=`"$largeur`" w:type=`"dxa`"/>"
     if ($o.span) { $pr += "<w:gridSpan w:val=`"$($o.span)`"/>" }
+    if ($o.fusion) { $pr += "<w:vMerge w:val=`"$($o.fusion)`"/>" } elseif ($o.suite) { $pr += '<w:vMerge/>' }
+    if ($o.cadre) {
+        $c = ''; foreach ($cote in @('top', 'left', 'bottom', 'right')) { $c += "<w:$cote w:val=`"single`" w:sz=`"8`" w:space=`"0`" w:color=`"$($o.cadre)`"/>" }
+        $pr += "<w:tcBorders>$c</w:tcBorders>"
+    }
     if ($o.fond) { $pr += "<w:shd w:val=`"clear`" w:color=`"auto`" w:fill=`"$($o.fond)`"/>" }
-    if ($o.vcentre) { $pr += '<w:vAlign w:val="center"/>' }
+    if ($o.vcentre) { $pr += '<w:vAlign w:val="center"/>' } elseif ($o.bas) { $pr += '<w:vAlign w:val="bottom"/>' }
     if (-not $contenu) { $contenu = '<w:p/>' }
     return "<w:tc><w:tcPr>$pr</w:tcPr>$contenu</w:tc>"
 }
-# $bordures : '' (aucune) ou une couleur (filets fins tout autour et entre les cellules)
-function New-TableXml([int[]]$colonnes, [string[]]$lignes, [string]$bordures = '') {
+# $bordures : '' (aucune), une couleur (filets partout) ou 'cadre:couleur' (seulement le tour)
+function New-TableXml([int[]]$colonnes, [string[]]$lignes, [string]$bordures = '', [int]$marge = 100) {
     $total = ($colonnes | Measure-Object -Sum).Sum
+    $cadre = $bordures -match '^cadre:(.+)$'; $coul = if ($cadre) { $Matches[1] } else { $bordures }
     $b = ''
     foreach ($cote in @('top', 'left', 'bottom', 'right', 'insideH', 'insideV')) {
-        $b += if ($bordures) { "<w:$cote w:val=`"single`" w:sz=`"6`" w:space=`"0`" w:color=`"$bordures`"/>" } else { "<w:$cote w:val=`"nil`"/>" }
+        $trait = $coul -and (-not $cadre -or $cote -notmatch '^inside')
+        $b += if ($trait) { "<w:$cote w:val=`"single`" w:sz=`"8`" w:space=`"0`" w:color=`"$coul`"/>" } else { "<w:$cote w:val=`"nil`"/>" }
     }
     $grille = ($colonnes | ForEach-Object { "<w:gridCol w:w=`"$_`"/>" }) -join ''
     return "<w:tbl><w:tblPr><w:tblW w:w=`"$total`" w:type=`"dxa`"/><w:tblBorders>$b</w:tblBorders><w:tblLayout w:type=`"fixed`"/>" +
-        '<w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+        "<w:tblCellMar><w:top w:w=`"20`" w:type=`"dxa`"/><w:left w:w=`"$marge`" w:type=`"dxa`"/><w:bottom w:w=`"20`" w:type=`"dxa`"/><w:right w:w=`"$marge`" w:type=`"dxa`"/></w:tblCellMar></w:tblPr>" +
         "<w:tblGrid>$grille</w:tblGrid>" + (($lignes | ForEach-Object { "<w:tr><w:trPr><w:cantSplit/></w:trPr>$_</w:tr>" }) -join '') + '</w:tbl>'
 }
-# Répartit les groupes d'examens sur $n colonnes : un groupe trop long continue dans la colonne suivante (« (suite) »)
-function Split-Colonnes($groupes, [int]$n = 3) {
-    $total = 0; foreach ($g in $groupes) { $total += 1 + @($g.items).Count }
-    $cible = [Math]::Ceiling($total / $n); $marge = $cible + 3
-    $cols = @(); $col = @(); $h = 0
-    foreach ($g in $groupes) {
-        $items = @($g.items); $titre = $g.titre
-        while ($items.Count) {
-            if ($h -and ($h + 1 + $items.Count) -le $marge) {
-                $col += , @{ titre = $titre; items = $items }; $h += 1 + $items.Count; $items = @()
-            } elseif (-not $h -or (1 + $items.Count) -gt $cible) {
-                if ($h -ge $cible -or ($cible - $h) -lt 2) { $cols += , $col; $col = @(); $h = 0 }
-                $place = [Math]::Max(1, $cible - $h - 1)
-                $pris = @($items | Select-Object -First $place)
-                $col += , @{ titre = $titre; items = $pris }; $h += 1 + $pris.Count
-                $items = @($items | Select-Object -Skip $pris.Count)
-                if ($items.Count) { $titre = "$($g.titre) (suite)"; $cols += , $col; $col = @(); $h = 0 }
-            } else { $cols += , $col; $col = @(); $h = 0 }
-        }
-    }
-    if ($col.Count) { $cols += , $col }
-    while ($cols.Count -lt $n) { $cols += , @() }
-    return , $cols
+# Paragraphe avec pointillés jusqu'à $pos (twips) : « Libellé valeur.......... »
+function New-LignePointillee([string]$runs, [int]$pos, [hashtable]$p = @{}) {
+    $pp = "<w:tabs><w:tab w:val=`"right`" w:leader=`"dot`" w:pos=`"$pos`"/></w:tabs><w:spacing w:before=`"$([int](20 * $(if ($null -ne $p.avant) { $p.avant } else { 5 })))`" w:after=`"0`"/>"
+    return "<w:p><w:pPr>$pp</w:pPr>$runs<w:r><w:rPr><w:color w:val=`"$($p.couleur)`"/></w:rPr><w:tab/></w:r></w:p>"
 }
+
+# Les actes du bon papier, colonne par colonne (5 lignes) : nom = celui de la fenêtre, texte = tel qu'imprimé.
+# Une case sans nom est un intitulé sans case ; « fusion » : la case occupe aussi la ligne suivante.
+$GrilleBon = @(
+    @(@{ nom = 'Audiogramme tonal' }, @{ nom = 'Tympanogramme' }, @{ nom = 'ECG de repos' }, @{ nom = 'ECG d''effort' }, @{ nom = 'EEG avec SLI' }),
+    @(@{ nom = 'Radiographie pulmonaire' }, @{ texte = 'Radiographie grosses articulations :' }, @{ nom = 'Radiographie épaules'; texte = '- épaules' }, @{ nom = 'Radiographie hanches face'; texte = '- hanches face' }, @{ nom = 'Radiographie genoux profils'; texte = '- genoux profils' }),
+    @(@{ nom = 'EFR' }, @{ nom = 'Électromyogramme' }, @{ nom = 'NFS-VS' }, @{ nom = 'TP-TCK' }, @{ nom = 'Glycémie' }),
+    @(@{ nom = 'Créatininémie' }, @{ nom = 'Uricémie' }, @{ nom = 'Cholestérol total' }, @{ nom = 'Cholestérol HDL' }, @{ nom = 'Cholestérol LDL' }),
+    @(@{ nom = 'Triglycérides' }, @{ nom = 'Gamma GT' }, @{ nom = 'Transaminases ASAT (GOT) / ALAT (GPT)'; fusion = $true }, $null, @{ nom = 'TPHA-VDRL' }),
+    @(@{ nom = 'Cholinestérases' }, @{ nom = 'Dosage AcHbs' }, @{ nom = 'Plombémie - PPZ' }, @{ autres = $true }, @{ lignes = $true })
+)
+
+# Document Word autonome (sans papier à en-tête) : A5 paysage, police Calibri
+function Write-DocxSimple([string]$sortie, [string]$corpsXml, [object[]]$images = @()) {
+    $ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+    $sect = '<w:sectPr><w:pgSz w:w="11906" w:h="8391" w:orient="landscape"/><w:pgMar w:top="420" w:right="620" w:bottom="360" w:left="620" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>'
+    $parties = [ordered]@{}
+    $parties['[Content_Types].xml'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+        '<Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>'
+    $parties['_rels/.rels'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'
+    $parties['word/styles.xml'] = "<?xml version=`"1.0`" encoding=`"UTF-8`" standalone=`"yes`"?><w:styles $ns><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=`"Calibri`" w:hAnsi=`"Calibri`" w:cs=`"Calibri`" w:eastAsia=`"Calibri`"/><w:sz w:val=`"19`"/><w:szCs w:val=`"19`"/><w:lang w:val=`"fr-FR`"/></w:rPr></w:rPrDefault>" +
+        '<w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>'
+    $rels = '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+    $medias = @()
+    for ($n = 0; $n -lt $images.Count; $n++) {
+        $ext = if ($images[$n].chemin -match '\.jpe?g$') { 'jpeg' } else { 'png' }
+        $cible = "media/cmt_image$($n + 1).$ext"
+        $rels += "<Relationship Id=`"rIdCmtImg$($n + 1)`" Type=`"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image`" Target=`"$cible`"/>"
+        $medias += @{ cible = "word/$cible"; chemin = $images[$n].chemin }
+    }
+    $parties['word/_rels/document.xml.rels'] = "<?xml version=`"1.0`" encoding=`"UTF-8`" standalone=`"yes`"?><Relationships xmlns=`"http://schemas.openxmlformats.org/package/2006/relationships`">$rels</Relationships>"
+    $parties['word/document.xml'] = "<?xml version=`"1.0`" encoding=`"UTF-8`" standalone=`"yes`"?><w:document $ns><w:body>$corpsXml$sect</w:body></w:document>"
+    if (Test-Path $sortie) { Remove-Item $sortie -Force }
+    $dst = [IO.Compression.ZipFile]::Open($sortie, 'Create')
+    try {
+        foreach ($k in $parties.Keys) {
+            $e = $dst.CreateEntry($k, [IO.Compression.CompressionLevel]::Optimal); $out = $e.Open()
+            try { $o = (New-Object Text.UTF8Encoding $false).GetBytes($parties[$k]); $out.Write($o, 0, $o.Length) } finally { $out.Dispose() }
+        }
+        foreach ($m in $medias) {
+            $e = $dst.CreateEntry($m.cible); $out = $e.Open()
+            try { $o = [IO.File]::ReadAllBytes($m.chemin); $out.Write($o, 0, $o.Length) } finally { $out.Dispose() }
+        }
+    } finally { $dst.Dispose() }
+}
+
 # $b : numero, date, nom, naissance, ne_le, employeur, poste, groupes (@{ titre; items = @(@{ nom; coche }) }),
-#      autres (texte libre, une ligne par examen), signature, cachet (chemins d'images), nom_signature, fonction, rpps
+#      autres (texte libre, une ligne par examen), signature, cachet, logo (chemins d'images), nom_signature, fonction, rpps
 function New-BonExamensDocx([string]$modele, [string]$sortie, [hashtable]$b) {
-    $bleu = '1B3A6B'; $gris = '666666'; $rouge = 'A3201A'; $largeur = 9638
+    $bleu = '2B4C9B'; $rouge = '9B2C2C'
+    $f = @{ couleur = $bleu }
     $x = New-Object Text.StringBuilder
-    $sym = @{ police = 'Segoe UI Symbol' }
-    $titre = New-ParaXml (New-RunXml 'EXAMENS COMPLÉMENTAIRES PRESCRITS' @{ b = $true; couleur = $bleu; taille = 15 }) @{ apres = 0 }
-    $num = if ($b.numero) { (New-RunXml 'BON N° ' @{ b = $true; couleur = $bleu; taille = 11 }) + (New-RunXml $b.numero @{ b = $true; couleur = $rouge; taille = 15 }) } else { '' }
-    [void]$x.Append((New-TableXml @(6638, 3000) @((New-CelluleXml $titre 6638 @{ vcentre = $true }) + (New-CelluleXml (New-ParaXml $num @{ jc = 'right'; apres = 0 }) 3000 @{ vcentre = $true }))))
-    [void]$x.Append((New-ParaXml ((New-RunXml 'Date : ' @{ couleur = $gris }) + (New-RunXml $b.date @{ b = $true })) @{ jc = 'right'; avant = 2; apres = 4 }))
-
-    # Identité
-    $lig = @()
-    $champs = @(@('Nom & prénom', $b.nom), @('Nom de naissance', $b.naissance), @('Né(e) le', $b.ne_le), @('Nom de l''employeur', $b.employeur), @('Poste de travail', $b.poste))
-    foreach ($c in $champs) {
-        if ($c[0] -eq 'Nom de naissance' -and -not $c[1]) { continue }
-        $val = if ($c[1]) { New-RunXml $c[1] @{ b = $true } } else { New-RunXml '……………………………' @{ couleur = 'BBBBBB' } }
-        $lig += (New-CelluleXml (New-ParaXml (New-RunXml $c[0] @{ couleur = $gris }) @{ apres = 0 }) 2600 @{ fond = 'EEF2F8' }) + (New-CelluleXml (New-ParaXml $val @{ apres = 0 }) 7038)
+    $images = @()
+    function Add-Image([string]$chemin, [double]$hauteurPt) {
+        if (-not $chemin -or -not (Test-Path $chemin)) { return '' }
+        $script:imagesBon += @{ chemin = $chemin }
+        $t = Get-TailleImage $chemin; $n = $script:imagesBon.Count
+        return New-ImageXml "rIdCmtImg$n" $t[0] $t[1] $hauteurPt (9100 + $n)
     }
-    [void]$x.Append((New-TableXml @(2600, 7038) $lig 'C9D3E3'))
+    $script:imagesBon = @()
+    $coches = @{}; foreach ($g in @($b.groupes)) { foreach ($it in @($g.items)) { if ($it.coche) { $coches[$it.nom] = $true } } }
 
-    # Examens : toutes les cases du bon papier, cochées ou non
-    [void]$x.Append((New-ParaXml (New-RunXml 'Nature des acte(s) demandé(s)' @{ b = $true; couleur = $bleu; taille = 12 }) @{ jc = 'center'; avant = 8; apres = 4; bordure = $bleu }))
-    $cols = Split-Colonnes $b.groupes 3
-    $cellules = ''
-    foreach ($col in $cols) {
-        $p = ''
-        foreach ($g in @($col)) {
-            if (-not $g) { continue }
-            $p += New-ParaXml (New-RunXml $g.titre @{ b = $true; couleur = $bleu; taille = 10 }) @{ avant = 3; apres = 1 }
-            foreach ($it in @($g.items)) {
-                $p += if ($it.coche) { New-ParaXml ((New-RunXml '☒ ' ($sym + @{ couleur = $bleu; taille = 12 })) + (New-RunXml $it.nom @{ b = $true; taille = 10 })) @{ apres = 0; interligne = 13 } }
-                      else { New-ParaXml ((New-RunXml '☐ ' ($sym + @{ couleur = '999999'; taille = 12 })) + (New-RunXml $it.nom @{ couleur = '555555'; taille = 10 })) @{ apres = 0; interligne = 13 } }
-            }
-        }
-        $cellules += New-CelluleXml $p 3212
-    }
+    # En-tête : logo | titre et coordonnées | BON N°
+    $logo = Add-Image $b.logo 62
+    $centre = (New-ParaXml (New-RunXml 'EXAMENS COMPLÉMENTAIRES PRESCRITS' @{ b = $true; couleur = $bleu; taille = 13 }) @{ jc = 'center'; apres = 1 }) +
+        (New-ParaXml ('<w:r><w:rPr><w:b/><w:i/><w:u w:val="single"/><w:color w:val="' + $bleu + '"/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">Service Interentreprises de Santé au Travail :</w:t></w:r>') @{ jc = 'center'; apres = 1 }) +
+        (New-ParaXml (New-RunXml 'BP 972 – 98713 PAPEETE – Tél. 50 19 99 – Fax 45 63 64' @{ b = $true; couleur = $bleu; taille = 8.5 }) @{ jc = 'center'; apres = 0 }) +
+        (New-ParaXml (New-RunXml 'E-mail : sistra@mail.pf - Site : www.sistra.pf' @{ b = $true; couleur = $bleu; taille = 8.5 }) @{ jc = 'center'; apres = 0 })
+    $num = (New-RunXml 'BON N° ' @{ b = $true; couleur = $bleu; taille = 13 }) + $(if ($b.numero) { New-RunXml $b.numero @{ couleur = $rouge; taille = 18; police = 'Consolas' } } else { New-RunXml '………' @{ couleur = $bleu } })
+    [void]$x.Append((New-TableXml @(2400, 5466, 2800) @((New-CelluleXml (New-ParaXml $logo @{ apres = 0 }) 2400 @{ vcentre = $true }) + (New-CelluleXml $centre 5466 @{ vcentre = $true }) + (New-CelluleXml (New-ParaXml $num @{ jc = 'right'; apres = 0 }) 2800 @{ vcentre = $true })) '' 40))
+
+    # Identité (pointillés) | Date et cadre « Cachet et signature »
+    $val = { param($t) if ($t) { New-RunXml " $t " @{ b = $true; couleur = '1A1A1A'; taille = 10 } } else { '' } }
+    $ne = if ($b.ne_le) { & $val $b.ne_le } else { New-RunXml '……………/……………/……………' $f }
+    $gauche = (New-LignePointillee ((New-RunXml 'Nom & Prénom' $f) + (& $val $b.nom)) 6050 @{ couleur = $bleu; avant = 4 }) +
+        (New-LignePointillee ((New-RunXml 'Épouse' $f) + (& $val $b.naissance)) 6050 @{ couleur = $bleu }) +
+        (New-ParaXml ((New-RunXml 'Né(e) le' $f) + $ne) @{ avant = 5; apres = 0 }) +
+        (New-LignePointillee ((New-RunXml 'Nom de l''employeur' $f) + (& $val $b.employeur)) 6050 @{ couleur = $bleu }) +
+        (New-LignePointillee ((New-RunXml 'Poste de travail' $f) + (& $val $b.poste)) 6050 @{ couleur = $bleu })
+    $sig = ''
+    foreach ($ch in @($b.cachet, $b.signature)) { $i = Add-Image $ch 34; if ($i) { $sig += $i + (New-RunXml '  ') } }
+    $cadre = (New-ParaXml (New-RunXml 'Cachet et signature du médecin prescripteur :' @{ i = $true; couleur = $bleu; taille = 10 }) @{ apres = 0 }) +
+        $(if ($sig) { New-ParaXml $sig @{ jc = 'center'; avant = 1; apres = 0 } } else { New-ParaXml '' @{ apres = 18 } }) +
+        (New-ParaXml (New-RunXml (@($b.nom_signature, $(if ($b.rpps) { "RPPS $($b.rpps)" })) -join '  •  ').Trim(' •') @{ b = $true; couleur = $bleu; taille = 8 }) @{ jc = 'center'; apres = 0 })
+    $droite = (New-LignePointillee ((New-RunXml 'Date' $f) + (& $val $b.date)) 4200 @{ couleur = $bleu; avant = 4 }) +
+        (New-TableXml @(4300) @((New-CelluleXml $cadre 4300 @{ cadre = $bleu })) '' 80) + '<w:p/>'
+    [void]$x.Append((New-TableXml @(6300, 4366) @((New-CelluleXml $gauche 6300) + (New-CelluleXml $droite 4366)) '' 40))
+
+    # Actes
+    [void]$x.Append((New-ParaXml (New-RunXml 'Nature acte(s) demandé(s) :' @{ b = $true; couleur = $bleu; taille = 11 }) @{ jc = 'center'; avant = 3; apres = 3 }))
+    $connus = @{}; foreach ($col in $GrilleBon) { foreach ($c in $col) { if ($c -and $c.nom) { $connus[$c.nom] = $true } } }
     $autres = @(([string]$b.autres -split "`r?`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-    $pa = if ($autres.Count) { New-RunXml '☒ ' ($sym + @{ couleur = $bleu; taille = 12 }) } else { New-RunXml '☐ ' ($sym + @{ couleur = '999999'; taille = 12 }) }
-    $pAutres = New-ParaXml ($pa + (New-RunXml 'Autres :' @{ b = $true; couleur = $bleu; taille = 10 })) @{ avant = 2; apres = 2 }
-    if ($autres.Count) { foreach ($a in $autres) { $pAutres += New-ParaXml (New-RunXml "• $a" @{ b = $true; taille = 10 }) @{ apres = 0 } } }
-    else { $pAutres += New-ParaXml (New-RunXml '………………………………………………………………………' @{ couleur = 'BBBBBB' }) @{ apres = 2 } }
-    [void]$x.Append((New-TableXml @(3212, 3213, 3213) @($cellules, (New-CelluleXml $pAutres 9638 @{ span = 3; fond = 'F6F8FB' })) 'C9D3E3'))
-
-    # Cachet et signature
-    $images = @(); $sig = New-ParaXml (New-RunXml 'Cachet et signature du médecin prescripteur :' @{ i = $true; couleur = $gris; taille = 10 }) @{ apres = 4 }
-    $imgs = ''
-    foreach ($chemin in @($b.cachet, $b.signature)) {
-        if ($chemin -and (Test-Path $chemin)) {
-            $images += @{ chemin = $chemin }; $t = Get-TailleImage $chemin
-            $imgs += New-ImageXml "rIdCmtImg$($images.Count)" $t[0] $t[1] $(if ($t[0] -lt 2.5 * $t[1]) { 52 } else { 36 }) (9100 + $images.Count)
-            $imgs += New-RunXml '   '
+    # Une case cochée absente du bon papier (liste personnelle) va dans « Autres »
+    foreach ($k in $coches.Keys) { if (-not $connus.ContainsKey($k)) { $autres = @($k) + $autres } }
+    $case = { param($oui) if ($oui) { New-RunXml ' ☒' @{ police = 'Segoe UI Symbol'; couleur = $bleu; taille = 11; b = $true } } else { New-RunXml ' ☐' @{ police = 'Segoe UI Symbol'; couleur = $bleu; taille = 11 } } }
+    $largeurs = @(1900, 1756, 1800, 1720, 1790, 1700)
+    $lignes = @()
+    for ($r = 0; $r -lt 5; $r++) {
+        $ligne = ''
+        for ($c = 0; $c -lt 6; $c++) {
+            $e = $GrilleBon[$c][$r]; $w = $largeurs[$c]
+            if (-not $e) { $ligne += New-CelluleXml '' $w @{ suite = $true }; continue }
+            if ($e.lignes) {
+                $p = if ($autres.Count) { ($autres | ForEach-Object { New-ParaXml (New-RunXml $_ @{ b = $true; couleur = '1A1A1A'; taille = 9 }) @{ apres = 0 } }) -join '' } else { New-LignePointillee '' ($w - 200) @{ couleur = $bleu; avant = 0 } }
+                $ligne += New-CelluleXml $p $w; continue
+            }
+            if ($e.autres) { $ligne += New-CelluleXml (New-ParaXml ((New-RunXml 'Autres' $f) + (& $case ($autres.Count -gt 0))) @{ apres = 0 }) $w @{ vcentre = $true }; continue }
+            $texte = if ($e.texte) { $e.texte } else { $e.nom }
+            $oui = $e.nom -and $coches.ContainsKey($e.nom)
+            $runs = if ($oui) { New-RunXml $texte @{ b = $true; couleur = $bleu; taille = 9 } } else { New-RunXml $texte @{ couleur = $bleu; taille = 9 } }
+            if ($e.nom) { $runs += & $case $oui }
+            $o = @{ vcentre = $true }; if ($e.fusion) { $o.fusion = 'restart' }
+            $ligne += New-CelluleXml (New-ParaXml $runs @{ apres = 0; avant = 2 }) $w $o
         }
+        $lignes += $ligne
     }
-    $sig += if ($imgs) { New-ParaXml $imgs @{ jc = 'center'; apres = 2 } } else { New-ParaXml '' @{ apres = 34 } }
-    $sig += New-ParaXml (New-RunXml $b.nom_signature @{ b = $true; couleur = $bleu }) @{ jc = 'center'; apres = 0 }
-    $sous = (@($b.fonction, $(if ($b.rpps) { "RPPS $($b.rpps)" })) | Where-Object { $_ }) -join ' • '
-    if ($sous) { $sig += New-ParaXml (New-RunXml $sous @{ couleur = $gris; taille = 9 }) @{ jc = 'center'; apres = 0 } }
-    # À gauche : les mentions du bon papier ; à droite : cachet et signature
-    $mention = 'Ne seront remboursés que les actes notifiés. Tout examen complémentaire supplémentaire désiré par le spécialiste consulté devra faire l''accord écrit du médecin du travail (un second bon sera nécessaire).'
-    $gauche = (New-ParaXml (New-RunXml $mention @{ i = $true; couleur = $gris; taille = 9 }) @{ jc = 'both'; avant = 6; apres = 8 }) +
-        (New-ParaXml (New-RunXml 'BON À JOINDRE À LA FACTURE POUR RÈGLEMENT' @{ b = $true; i = $true; couleur = $bleu; taille = 10 }) @{ apres = 0 }) +
-        (New-ParaXml (New-RunXml 'Facture à adresser au SISTRA' @{ b = $true; i = $true; couleur = $bleu; taille = 10 }) @{ apres = 0 })
-    [void]$x.Append((New-ParaXml '' @{ apres = 2 }))
-    [void]$x.Append((New-TableXml @(4338, 5300) @((New-CelluleXml $gauche 4338) + (New-CelluleXml $sig 5300)) ''))
+    [void]$x.Append((New-TableXml $largeurs $lignes "cadre:$bleu" 70))
 
-    Write-DocxModele $modele $sortie $x.ToString() $images @{ 'word/footer2.xml' = @(, @('Confidentiel — Courrier médical', 'Examens complémentaires prescrits')) }
+    # Mentions
+    [void]$x.Append((New-ParaXml (New-RunXml 'Ne seront remboursés que les actes notifiés. Tout examen complémentaire supplémentaire désiré par le spécialiste consulté, devra faire l''accord écrit du médecin du travail (un second bon sera nécessaire).' @{ i = $true; couleur = $bleu; taille = 8.5 }) @{ jc = 'both'; avant = 4; apres = 3 }))
+    [void]$x.Append((New-ParaXml (New-RunXml 'BON À JOINDRE À LA FACTURE POUR RÈGLEMENT - Facture à adresser au SISTRA' @{ b = $true; i = $true; couleur = $bleu; taille = 11 }) @{ jc = 'center'; apres = 0 }))
+
+    Write-DocxSimple $sortie $x.ToString() $script:imagesBon
 }
 
 # Crée le bon (dossier « Documents\Bons d'examens », ou dossier_bons du profil) et retient son numéro.
@@ -305,6 +366,7 @@ function Save-BonExamens($med, [hashtable]$b) {
     $b.cachet = if (Get-ChampMed 'cachet') { Join-Path $DossierMedecins (Get-ChampMed 'cachet') } else { '' }
     $b.fonction = Get-ChampMed 'fonction'; if (-not $b.fonction) { $b.fonction = 'Médecin du travail' }
     $b.nom_signature = Get-ChampMed 'nom_signature'; $b.rpps = Get-ChampMed 'rpps'
+    $b.logo = Get-Modele 'logo_bon.jpg'
     New-BonExamensDocx $Modele $chemin $b
     return $chemin
 }

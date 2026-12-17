@@ -72,7 +72,7 @@ Dans le fichier `.txt`, la liste suit la ligne `--- Recueil ---`, après le text
 
 ## Bon d'examens complémentaires (Ctrl+Alt+O)
 
-Remplace le bon papier « Examens complémentaires prescrits » : la fenêtre reprend l'identité lue à l'écran, toutes les cases du bon (explorations fonctionnelles, imagerie, biologie) et un champ **Autres** où l'on écrit ce qu'on veut, un examen par ligne. Le bon est créé sur le papier à en-tête du service (logo SISTRA), avec cachet et signature, puis ouvert dans Word ; une copie PDF est enregistrée à côté (dossier `Documents\Bons d'examens`).
+Remplace le bon papier « Examens complémentaires prescrits » : la fenêtre reprend l'identité lue à l'écran, toutes les cases du bon (explorations fonctionnelles, imagerie, biologie) et un champ **Autres** où l'on écrit ce qu'on veut, un examen par ligne. Le bon reproduit le bon papier (A5 paysage : logo, « BON N° », lignes pointillées, cadre cachet et signature, tableau des actes, mentions de bas de page ; logo dans `modeles\logo_bon.jpg`), puis s'ouvre dans Word ; une copie PDF est enregistrée à côté (dossier `Documents\Bons d'examens`).
 
 Le bon se fait aussi **depuis Ctrl+Alt+M** : rubrique **Bon d'examens complémentaires**, en bas de la fenêtre. Fermée par défaut, elle s'ouvre quand on coche **Oui** (mêmes cases, même champ Autres). En validant, deux documents s'ouvrent dans Word : le courrier et le bon.
 
