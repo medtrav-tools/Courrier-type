@@ -302,7 +302,8 @@ try {
     $fonction = Get-Champ 'fonction'; if (-not $fonction) { $fonction = 'Médecin du travail' }
     $gris = @{ couleur = '666666'; taille = 10 }
     $entete = @(@{ t = (Get-Champ 'nom_entete'); f = @{ b = $true; couleur = '1B3A6B' } }, @{ t = $fonction; f = @{ i = $true; couleur = '666666'; taille = 10 } })
-    if (Get-Champ 'service') { $entete += @{ t = (Get-Champ 'service'); f = $gris } }
+    $service = Get-Champ 'service'; if ($service -eq 'Service de santé au travail') { $service = 'SISTRA — Papeete' }
+    if ($service) { $entete += @{ t = $service; f = $gris } }
     if (Get-Champ 'tel') { $entete += @{ t = "Tél. : $(Get-Champ 'tel')"; f = $gris } }
     if (Get-Champ 'rpps') { $entete += @{ t = "RPPS : $(Get-Champ 'rpps')"; f = $gris } }
     if (Get-Champ 'mail') { $entete += @{ t = "Email : $(Get-Champ 'mail')"; f = $gris } }

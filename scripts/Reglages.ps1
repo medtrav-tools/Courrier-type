@@ -39,10 +39,12 @@ function Get-Etat {
         if (Test-Path $f) { $med = Read-Json $f }
     }
     $p = [ordered]@{
-        nom_entete = $(if ($id) { "Dr $id" } else { '' }); fonction = 'Médecin du travail'; service = 'Service de santé au travail'
+        nom_entete = $(if ($id) { "Dr $id" } else { '' }); fonction = 'Médecin du travail'; service = 'SISTRA — Papeete'
         tel = ''; mail = ''; lieu = ''; nom_signature = $(if ($id) { "Dr $id" } else { '' }); rpps = ''; dossier_courriers = ''
     }
     foreach ($k in @($p.Keys)) { if ((Test-Propriete $med $k) -and $null -ne $med.$k) { $p[$k] = [string]$med.$k } }
+    # Ancien libellé par défaut : remplacé par celui du service
+    if ($p.service -eq 'Service de santé au travail') { $p.service = 'SISTRA — Papeete' }
     $sig = $null
     if ((Test-Propriete $med 'signature') -and $med.signature) { $sig = Get-ImageEnData (Join-Path $DossierProfils $med.signature) }
     $motifs = @(Get-ChildItem $DossierMotifs -Filter *.txt | Sort-Object Name | ForEach-Object {
