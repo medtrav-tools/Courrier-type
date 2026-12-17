@@ -1,0 +1,27 @@
+Objet : Suspicion de syndrome d'apnées obstructives du sommeil
+
+{OUVERTURE} {RECUEIL} {PHRASE_POSTE}
+
+Devant ce tableau évocateur d'un syndrome d'apnées obstructives du sommeil, je te/vous l'adresse pour avis et réalisation d'un enregistrement du sommeil (polygraphie ou polysomnographie).{PHRASE_APTITUDE} {SUIVI} {REMERCIEMENT}
+
+--- Recueil ---
+# Signes nocturnes
+[ ] Ronflements
+[ ] Apnées constatées par l'entourage = apnées constatées par l'entourage | pas d'apnée rapportée par l'entourage
+[ ] Nycturie
+[ ] Éveils nocturnes
+[ ] Sueurs nocturnes
+# Signes diurnes
+[ ] Somnolence diurne
+[ ] Asthénie
+[ ] Céphalées matinales
+[ ] Sommeil non réparateur
+[ ] Troubles de la concentration
+[ ] Endormissement au volant = épisodes d'endormissement au volant | pas d'endormissement au volant
+Score d'Epworth : ___ /24
+# Terrain
+IMC : ___ kg/m²
+Tour de cou : ___ cm
+[ ] HTA
+[ ] Consommation d'alcool le soir = consommation d'alcool le soir | pas de consommation d'alcool le soir
+[ ] Travail posté ou de nuit = travail posté ou de nuit | pas de travail posté

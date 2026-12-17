@@ -91,6 +91,15 @@ if (Test-Propriete $med 'motifs_masques') {
     $visibles = @($motifs | Where-Object { @($med.motifs_masques) -notcontains $_.BaseName })
     if ($visibles.Count) { $motifs = $visibles }
 }
+# Contenu de chaque motif : texte du courrier, recueil (cases propres au motif), besoin de la TA et des FRCV
+$infos = @{}
+foreach ($m in $motifs) {
+    $parts = Split-Motif ([IO.File]::ReadAllText($m.FullName, [Text.Encoding]::UTF8))
+    $infos[$m.BaseName] = @{
+        corps = $parts.corps; groupes = @(Read-Recueil $parts.recueil)
+        ta = $parts.corps -match '\{(TA1|TA2|PHRASE_TA2)\}'; frcv = $parts.corps -match '\{PHRASE_FRCV\}'
+    }
+}
 
 # ---------------- Fenêtre de validation ----------------
 $orange = [System.Drawing.Color]::FromArgb(255, 255, 214, 153)
@@ -103,13 +112,14 @@ $f.ClientSize = New-Object System.Drawing.Size 640, 880
 $f.Font = New-Object System.Drawing.Font 'Segoe UI', 9
 $f.AutoScroll = $true
 $script:y = 10
+$script:cible = $f   # conteneur où Add-Titre et Add-Champ ajoutent leurs contrôles
 
 function Add-Titre([string]$t) {
     $l = New-Object System.Windows.Forms.Label
     $l.Text = $t; $l.Font = New-Object System.Drawing.Font 'Segoe UI', 10, ([System.Drawing.FontStyle]::Bold)
     $l.ForeColor = [System.Drawing.Color]::FromArgb(27, 58, 107)
     $l.Location = New-Object System.Drawing.Point 12, $script:y; $l.AutoSize = $true
-    $f.Controls.Add($l); $script:y += 26
+    $script:cible.Controls.Add($l); $script:y += 26
 }
 function Add-Champ([string]$libelle, [string]$valeur, [bool]$aVerifier = $true, [int]$largeur = 440) {
     $l = New-Object System.Windows.Forms.Label
@@ -118,7 +128,7 @@ function Add-Champ([string]$libelle, [string]$valeur, [bool]$aVerifier = $true, 
     $t.Text = $valeur; $t.Location = New-Object System.Drawing.Point 175, $script:y; $t.Width = $largeur
     if ($aVerifier -and -not $valeur) { $t.BackColor = $orange }
     $t.Add_TextChanged({ param($s) if ($s.Text) { $s.BackColor = [System.Drawing.SystemColors]::Window } })
-    $f.Controls.Add($l); $f.Controls.Add($t); $script:y += 28
+    $script:cible.Controls.Add($l); $script:cible.Controls.Add($t); $script:y += 28
     return $t
 }
 
@@ -142,6 +152,14 @@ foreach ($m in $motifs) { [void]$cbMotif.Items.Add($m.BaseName) }
 if ($cbMotif.Items.Count -gt 0) { $cbMotif.SelectedIndex = 0 }
 $cbMotif.Location = New-Object System.Drawing.Point 175, $script:y; $cbMotif.Width = 200
 $f.Controls.Add($cbMotif); $script:y += 28
+
+# ---- Partie propre au motif : TA, FRCV (courriers qui les utilisent) et recueil du motif ----
+function New-Panneau { $p = New-Object System.Windows.Forms.Panel; $p.Width = 620; $p.Left = 0; return $p }
+$zone = New-Panneau; $zone.Top = $script:y; $f.Controls.Add($zone)
+$pnlTa = New-Panneau; $pnlFrcv = New-Panneau; $pnlRec = New-Panneau
+$zone.Controls.AddRange(@($pnlTa, $pnlFrcv, $pnlRec))
+
+$script:cible = $pnlTa; $script:y = 0
 $tbTa1 = Add-Champ 'TA 1re mesure' $ta1 $true 100
 # TA recontrôlée : décochée par défaut ; cochée, la phrase « recontrôlée à … mmHg » est ajoutée
 $chkTa2 = New-Object System.Windows.Forms.CheckBox
@@ -150,9 +168,11 @@ $chkTa2.Location = New-Object System.Drawing.Point 20, ($script:y + 2)
 $tbTa2 = New-Object System.Windows.Forms.TextBox
 $tbTa2.Location = New-Object System.Drawing.Point 175, $script:y; $tbTa2.Width = 100; $tbTa2.Enabled = $false
 $chkTa2.Add_CheckedChanged({ $tbTa2.Enabled = $chkTa2.Checked; if ($chkTa2.Checked) { $tbTa2.Focus() } })
-$f.Controls.Add($chkTa2); $f.Controls.Add($tbTa2); $script:y += 28
+$pnlTa.Controls.Add($chkTa2); $pnlTa.Controls.Add($tbTa2); $script:y += 28
+$pnlTa.Height = $script:y
 
-$script:y += 6; Add-Titre 'Facteurs de risque cardiovasculaire'
+$script:cible = $pnlFrcv; $script:y = 6
+Add-Titre 'Facteurs de risque cardiovasculaire'
 $frcv = @('Tabagisme actif', 'Surpoids', 'Obésité', 'Dyslipidémie connue', 'Diabète connu', 'Antécédents familiaux CV', 'Sédentarité')
 $cases = @{}
 $col = 0
@@ -160,15 +180,106 @@ foreach ($fr in $frcv) {
     $c = New-Object System.Windows.Forms.CheckBox
     $c.Text = $fr; $c.AutoSize = $true
     $c.Location = New-Object System.Drawing.Point (20 + 205 * $col), $script:y
-    $f.Controls.Add($c); $cases[$fr] = $c
+    $pnlFrcv.Controls.Add($c); $cases[$fr] = $c
     $col++; if ($col -eq 3) { $col = 0; $script:y += 24 }
 }
 if ($col -ne 0) { $script:y += 24 }
 if ($imc -ge 30) { $cases['Obésité'].Checked = $true } elseif ($imc -ge 25) { $cases['Surpoids'].Checked = $true }
 if ($imc -gt 0) {
     $l = New-Object System.Windows.Forms.Label; $l.Text = "IMC lu : $imc"; $l.ForeColor = [System.Drawing.Color]::Gray
-    $l.Location = New-Object System.Drawing.Point 20, $script:y; $l.AutoSize = $true; $f.Controls.Add($l); $script:y += 22
+    $l.Location = New-Object System.Drawing.Point 20, $script:y; $l.AutoSize = $true; $pnlFrcv.Controls.Add($l); $script:y += 22
 }
+$pnlFrcv.Height = $script:y
+
+# Recueil : une case à trois états (présent / absent / non mentionné), un champ ou une liste par item
+$vert = [System.Drawing.Color]::FromArgb(255, 24, 120, 60); $rouge = [System.Drawing.Color]::FromArgb(255, 170, 40, 30)
+$script:recCtrls = @()   # pour chaque groupe : liste des contrôles, dans l'ordre des items
+$policeCase = New-Object System.Drawing.Font 'Segoe UI', 9
+$policeNon = New-Object System.Drawing.Font 'Segoe UI', 9, ([System.Drawing.FontStyle]::Strikeout)
+# Couleur de la case : vert = présent, rouge barré = absent ; le texte ne change pas (pas de chevauchement)
+function Set-EtatCase($c) {
+    switch ($c.CheckState) {
+        'Checked'       { $c.ForeColor = $vert; $c.Font = $policeCase }
+        'Indeterminate' { $c.ForeColor = $rouge; $c.Font = $policeNon }
+        default         { $c.ForeColor = [System.Drawing.SystemColors]::ControlText; $c.Font = $policeCase }
+    }
+}
+function Build-Recueil($groupes) {
+    $pnlRec.SuspendLayout()
+    foreach ($c in @($pnlRec.Controls)) { $c.Dispose() }
+    $pnlRec.Controls.Clear()
+    $script:recCtrls = @()
+    $script:cible = $pnlRec; $script:y = 0
+    if ($groupes.Count) {
+        $script:y = 6
+        $l = New-Object System.Windows.Forms.Label
+        $l.Text = '1 clic : présent (vert) · 2 clics : absent (rouge, « pas de … ») · 3 clics : non mentionné'
+        $l.ForeColor = [System.Drawing.Color]::Gray; $l.AutoSize = $true
+        $l.Location = New-Object System.Drawing.Point 20, $script:y; $pnlRec.Controls.Add($l); $script:y += 22
+    }
+    foreach ($g in $groupes) {
+        $script:y += 4; Add-Titre $(if ($g.titre) { $g.titre } else { 'À rechercher' })
+        $ctrls = @(); $col = 0
+        foreach ($it in $g.items) {
+            if ($it.type -eq 'case') {
+                $c = New-Object System.Windows.Forms.CheckBox
+                $c.ThreeState = $true; $c.AutoSize = $true; $c.Text = $it.libelle; $c.Font = $policeCase
+                # Libellé long : la case prend deux colonnes
+                $large = if ($c.PreferredSize.Width -gt 195) { 2 } else { 1 }
+                if ($col + $large -gt 3) { $col = 0; $script:y += 24 }
+                $c.Location = New-Object System.Drawing.Point (20 + 200 * $col), $script:y
+                $c.Add_CheckStateChanged({ param($s) Set-EtatCase $s })
+                $pnlRec.Controls.Add($c); $ctrls += $c
+                $col += $large; if ($col -ge 3) { $col = 0; $script:y += 24 }
+                continue
+            }
+            if ($col -ne 0) { $col = 0; $script:y += 24 }
+            $l = New-Object System.Windows.Forms.Label
+            $l.Text = $it.libelle; $l.Location = New-Object System.Drawing.Point 20, ($script:y + 3); $l.Size = New-Object System.Drawing.Size 150, 20
+            $pnlRec.Controls.Add($l)
+            if ($it.type -eq 'choix') {
+                $t = New-Object System.Windows.Forms.ComboBox
+                [void]$t.Items.Add(''); foreach ($o in $it.options) { [void]$t.Items.Add($o) }
+                $t.Width = 220
+            } else { $t = New-Object System.Windows.Forms.TextBox; $t.Width = 100 }
+            $t.Location = New-Object System.Drawing.Point 175, $script:y
+            $pnlRec.Controls.Add($t); $ctrls += $t
+            if ($it.type -eq 'champ' -and $it.unite) {
+                $u = New-Object System.Windows.Forms.Label; $u.Text = $it.unite; $u.AutoSize = $true
+                $u.Location = New-Object System.Drawing.Point 282, ($script:y + 3); $pnlRec.Controls.Add($u)
+            }
+            $script:y += 28
+        }
+        if ($col -ne 0) { $script:y += 24 }
+        $script:recCtrls += , $ctrls
+    }
+    $pnlRec.Height = $script:y
+    $pnlRec.ResumeLayout()
+    $script:cible = $f
+}
+# Réponses d'un groupe : 'oui' / 'non' / '' pour une case, le texte saisi pour un champ ou une liste
+function Get-Reponses($ctrls) {
+    return , @($ctrls | ForEach-Object {
+        if ($_ -is [System.Windows.Forms.CheckBox]) { switch ($_.CheckState) { 'Checked' { 'oui' } 'Indeterminate' { 'non' } default { '' } } }
+        else { $_.Text }
+    })
+}
+# Affiche la partie du motif choisi et décale la suite de la fenêtre
+$script:apres = @()
+function Update-Zone {
+    $info = $infos[[string]$cbMotif.SelectedItem]
+    if (-not $info) { $info = @{ ta = $true; frcv = $true; groupes = @() } }
+    Build-Recueil $info.groupes
+    $pnlTa.Visible = [bool]$info.ta; $pnlFrcv.Visible = [bool]$info.frcv
+    $h = 0
+    foreach ($p in @($pnlTa, $pnlFrcv, $pnlRec)) { if ($p.Visible) { $p.Top = $h; $h += $p.Height } }
+    $delta = $h - $zone.Height
+    $zone.Height = $h
+    foreach ($c in $script:apres) { $c.Top += $delta }
+}
+Update-Zone
+$script:cible = $f; $script:y = $zone.Bottom
+$nbAvant = $f.Controls.Count
 
 $script:y += 6; Add-Titre 'Expositions du poste'
 $l = New-Object System.Windows.Forms.Label; $l.Text = 'Métier'; $l.Location = New-Object System.Drawing.Point 20, ($script:y + 3); $l.AutoSize = $true; $f.Controls.Add($l)
@@ -225,6 +336,9 @@ $btnBrut.Add_Click({ Show-LectureBrute $lu })
 $f.Controls.Add($btnBrut)
 $f.Controls.Add($btnOk); $f.Controls.Add($btnAnn)
 $f.AcceptButton = $btnOk; $f.CancelButton = $btnAnn
+# Tout ce qui est sous la partie du motif descend ou remonte quand on change de motif
+$script:apres = @(for ($i = $nbAvant; $i -lt $f.Controls.Count; $i++) { $f.Controls[$i] })
+$cbMotif.Add_SelectedIndexChanged({ $f.SuspendLayout(); Update-Zone; $f.ResumeLayout() })
 $btnOk.Add_Click({
     $manque = @()
     if (-not $cbCiv.SelectedItem) { $manque += 'civilité' }
@@ -233,7 +347,10 @@ $btnOk.Add_Click({
     if ($manque.Count) { [void][System.Windows.Forms.MessageBox]::Show("À compléter : " + ($manque -join ', '), 'Courrier MT'); return }
     $f.DialogResult = 'OK'; $f.Close()
 })
-$f.Add_Shown({ $f.Activate(); $tbTa1.Focus() })
+$f.Add_Shown({
+    $f.Activate()
+    if ($pnlTa.Visible) { $tbTa1.Focus() } elseif ($script:recCtrls.Count) { $script:recCtrls[0][0].Focus() }
+})
 
 if ($f.ShowDialog() -ne 'OK') { exit }
 
@@ -248,6 +365,13 @@ $frChoisis = @($frcv | Where-Object { $cases[$_].Checked } | ForEach-Object {
     $t = $_.ToLower() -replace 'cv$', 'cardiovasculaires'
     if (($_ -eq 'Surpoids' -or $_ -eq 'Obésité') -and $imc -gt 0) { $t += " (IMC $($imc.ToString([Globalization.CultureInfo]'fr-FR')))" }
     $t })
+$infoMotif = $infos[[string]$cbMotif.SelectedItem]
+$phrasesRecueil = @()
+for ($i = 0; $i -lt $script:recCtrls.Count; $i++) {
+    $p = Format-Groupe $infoMotif.groupes[$i] (Get-Reponses $script:recCtrls[$i])
+    if ($p) { $phrasesRecueil += $p }
+}
+$phraseRecueil = $phrasesRecueil -join ' '
 $phraseFrcv = if ($frChoisis.Count) { "Facteurs de risque cardiovasculaire associés : $(Join-Liste $frChoisis)." } else { "Pas d'autre facteur de risque cardiovasculaire retrouvé." }
 
 $expos = @($clExpo.CheckedItems | ForEach-Object { Add-PrepositionA $_ })
@@ -267,7 +391,7 @@ $valeurs = @{
     '{POSTE}' = $poste; '{EMPLOYEUR}' = $emp; '{TA1}' = $tbTa1.Text.Trim(); '{TA2}' = $tbTa2.Text.Trim()
     '{PHRASE_TA2}' = $(if ($chkTa2.Checked -and $tbTa2.Text.Trim()) { ", recontrôlée à $($tbTa2.Text.Trim()) mmHg" } else { '' })
     '{IL_ELLE}' = $(if ($fem) { 'Elle' } else { 'Il' }); '{LE_LA}' = $(if ($fem) { 'la' } else { 'le' }); '{E}' = $e
-    '{PHRASE_FRCV}' = $phraseFrcv; '{PHRASE_POSTE}' = $phrasePoste; '{PHRASE_APTITUDE}' = $phraseAptitude; '{DELAI}' = $cbDelai.Text.Trim()
+    '{PHRASE_FRCV}' = $phraseFrcv; '{PHRASE_POSTE}' = $phrasePoste; '{PHRASE_APTITUDE}' = $phraseAptitude; '{RECUEIL}' = $phraseRecueil; '{DELAI}' = $cbDelai.Text.Trim()
 }
 # Blocs de style du médecin (assistant de réglage) : ouverture, demande, suivi, remerciement, appel, formule
 $blocsStyle = @()
@@ -286,8 +410,14 @@ $appel = Format-Style (Get-TexteBloc $blocsStyle $style 'appel') $champsStyle $t
 $formule = Format-Style (Get-TexteBloc $blocsStyle $style 'formule') $champsStyle $tu $fem $false
 
 $motifNom = [string]$cbMotif.SelectedItem
-$fichierMotif = @($motifs | Where-Object { $_.BaseName -eq $motifNom })[0].FullName
-$brut = Get-Content $fichierMotif -Raw -Encoding UTF8
+$brut = $infoMotif.corps
+# Pas d'étiquette {RECUEIL} dans le courrier : les phrases vont à la fin du premier paragraphe
+if ($phraseRecueil -and -not $brut.Contains('{RECUEIL}')) {
+    $p = [regex]::Match($brut, '(?s)^\s*Objet\s*:[^\n]*\n\s*\n')
+    $debut = if ($p.Success) { $p.Length } else { 0 }
+    $fin = $brut.IndexOf("`n`n", $debut); if ($fin -lt 0) { $fin = $brut.TrimEnd().Length }
+    $brut = $brut.Insert($fin, " $phraseRecueil")
+}
 foreach ($k in $valeurs.Keys) { $brut = $brut.Replace($k, $valeurs[$k]) }
 $brut = Format-Accords $brut $tu $fem
 $blocs = @(($brut -replace "`r", '') -split "`n\s*`n" | ForEach-Object { (($_ -replace "`n", ' ') -replace '\s{2,}', ' ' -replace ' \.', '.').Trim() } | Where-Object { $_ })

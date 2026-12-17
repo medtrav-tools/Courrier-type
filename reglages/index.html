@@ -90,6 +90,8 @@ nav .hint{color:var(--soft);font-size:14px;flex:1;text-align:center}
 .badge.perso{background:var(--accs);color:var(--ink)}
 .ed3{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
 @media(min-width:1150px){.ed3{grid-template-columns:minmax(0,1fr) 300px}.ed3 .aide{position:sticky;top:16px}}
+.recueil{margin-top:14px}.recueil textarea{font-family:Consolas,monospace;font-size:14px;line-height:1.5}
+.syntaxe{margin:0 0 10px;padding-left:18px;font-size:14px}.syntaxe code{background:var(--bg);padding:1px 5px;border-radius:4px}
 .barre{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
 .barre>div{flex:1 1 200px}
 .barre select{font:inherit;font-size:16px;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px}
@@ -226,17 +228,23 @@ function vDone(){
 // ---------- Mes courriers : on écrit directement dans le courrier d'exemple ----------
 const CHAMPS=[
  ['Salarié',[['CIVILITE','M./Mme'],['NOM_PRENOM','Nom prénom'],['AGE','Âge'],['POSTE','Poste'],['EMPLOYEUR','Employeur'],['TYPE_VISITE','Type de visite']]],
- ['Examen et suivi',[['TA1','TA'],['PHRASE_TA2','TA recontrôlée'],['PHRASE_FRCV','Facteurs de risque CV'],['PHRASE_POSTE','Expositions du poste'],['PHRASE_APTITUDE','Aptitude'],['DELAI','Délai de revoyure']]],
+ ['Examen et suivi',[['TA1','TA'],['PHRASE_TA2','TA recontrôlée'],['PHRASE_FRCV','Facteurs de risque CV'],['RECUEIL','Ce que je cherche (mes coches)'],['PHRASE_POSTE','Expositions du poste'],['PHRASE_APTITUDE','Aptitude'],['DELAI','Délai de revoyure']]],
  ['Accords',[['IL_ELLE','Il/Elle'],['LE_LA','le/la'],['E','e (accord féminin)']]],
  ['Phrases de mon style',[['OUVERTURE','Ouverture'],['DEMANDE','Demande'],['SUIVI','Suivi'],['REMERCIEMENT','Remerciement']]]
 ];
 const NOMS=Object.fromEntries(CHAMPS.flatMap(g=>g[1]));
 const STYLE_TOK={OUVERTURE:'ouverture',DEMANDE:'demande',SUIVI:'suivi',REMERCIEMENT:'remerciement'};
-const MODELE_NOUVEAU='{OUVERTURE} Écris ici ce que tu constates.\n\n{DEMANDE}{PHRASE_APTITUDE} {SUIVI} {REMERCIEMENT}';
-function decouper(texte){const l=(texte||'').replace(/\r/g,'').split('\n');let objet='';if(l.length&&/^\s*Objet\s*:/i.test(l[0])){objet=l.shift().replace(/^\s*Objet\s*:\s*/i,'').trim()}while(l.length&&!l[0].trim())l.shift();return {objet,corps:l.join('\n')}}
-const assembler=ed=>`Objet : ${ed.objet.trim()}\n\n${ed.corps.trim()}\n`;
-function ouvrirMotif(nom){const m=st.motifs.find(x=>x.nom===nom);if(!m)return;const d=decouper(m.texte);st.mc=nom;st.sel=null;st.ed={nom,ancien:nom,source:m.source,objet:d.objet,corps:d.corps,nouveau:false,sale:false,msg:''}}
-function exemple(){const p=P[st.g],fem=st.g==='F';return {TYPE_VISITE:p.visite,CIVILITE:p.civ,NOM_PRENOM:p.nom,AGE:String(p.age),POSTE:p.poste,EMPLOYEUR:p.emp,TA1:'158/96',TA2:'154/94',PHRASE_TA2:', recontrôlée à 154/94 mmHg',IL_ELLE:fem?'Elle':'Il',LE_LA:fem?'la':'le',E:fem?'e':'',PHRASE_FRCV:"Pas d'autre facteur de risque cardiovasculaire retrouvé.",PHRASE_POSTE:"Son poste l'expose au port de charges lourdes.",PHRASE_APTITUDE:` Dans l'attente, je l'ai déclaré${fem?'e':''} apte avec restriction.`,DELAI:p.delai}}
+const MODELE_NOUVEAU='{OUVERTURE} Écris ici ce que tu constates. {RECUEIL}\n\n{DEMANDE}{PHRASE_APTITUDE} {SUIVI} {REMERCIEMENT}';
+const RECUEIL_NOUVEAU='# Signes recherchés\n[ ] Premier signe\n[ ] Deuxième signe\nScore : ___ /10';
+// Après la ligne « --- Recueil --- » : ce que je cherche, proposé en cases dans Ctrl+Alt+M
+const RE_RECUEIL=/^[ \t]*-{3,}[ \t]*recueil\b.*$/im;
+function decouper(texte){texte=(texte||'').replace(/\r/g,'');let recueil='';const m=RE_RECUEIL.exec(texte);if(m){recueil=texte.slice(m.index+m[0].length).replace(/^\n+|\s+$/g,'');texte=texte.slice(0,m.index)}
+ const l=texte.split('\n');let objet='';if(l.length&&/^\s*Objet\s*:/i.test(l[0])){objet=l.shift().replace(/^\s*Objet\s*:\s*/i,'').trim()}while(l.length&&!l[0].trim())l.shift();return {objet,corps:l.join('\n').trim(),recueil}}
+const assembler=ed=>`Objet : ${ed.objet.trim()}\n\n${ed.corps.trim()}\n`+((ed.recueil||'').trim()?`\n--- Recueil ---\n${ed.recueil.trim()}\n`:'');
+// Titres des groupes du recueil, pour l'aperçu de l'étiquette {RECUEIL}
+function apercuRecueil(){const r=(st.ed&&st.ed.recueil)||'',t=r.split('\n').map(x=>x.trim()).filter(x=>/^#/.test(x)).map(x=>x.replace(/^#+\s*/,''));return r.trim()?(t.length?t.join(' : … ')+' : … (selon tes coches)':'(selon tes coches)'):'(ce que tu coches : remplis « Ce que je cherche » sous le courrier)'}
+function ouvrirMotif(nom){const m=st.motifs.find(x=>x.nom===nom);if(!m)return;const d=decouper(m.texte);st.mc=nom;st.sel=null;st.ed={nom,ancien:nom,source:m.source,objet:d.objet,corps:d.corps,recueil:d.recueil,nouveau:false,sale:false,msg:''}}
+function exemple(){const p=P[st.g],fem=st.g==='F';return {TYPE_VISITE:p.visite,CIVILITE:p.civ,NOM_PRENOM:p.nom,AGE:String(p.age),POSTE:p.poste,EMPLOYEUR:p.emp,TA1:'158/96',TA2:'154/94',PHRASE_TA2:', recontrôlée à 154/94 mmHg',IL_ELLE:fem?'Elle':'Il',LE_LA:fem?'la':'le',E:fem?'e':'',PHRASE_FRCV:"Pas d'autre facteur de risque cardiovasculaire retrouvé.",PHRASE_POSTE:"Son poste l'expose au port de charges lourdes.",RECUEIL:apercuRecueil(),PHRASE_APTITUDE:` Dans l'attente, je l'ai déclaré${fem?'e':''} apte avec restriction.`,DELAI:p.delai}}
 // Étiquette d'un champ : non modifiable au clavier, se supprime comme un mot
 function pill(tok){
  if(STYLE_TOK[tok]){const k=STYLE_TOK[tok],b=blk(k);return `<span class="pill sty${st.sel===k?' sel':''}" contenteditable="false" data-tok="${tok}" data-k="${k}" title="${esc(b?b.nom:tok)} : clique pour changer">${esc(rendu(k)||'('+(b?b.nom:tok)+' : aucune phrase)')}</span>`}
@@ -284,6 +292,15 @@ function vCourriers(){
   <p>${pillBloc('appel')}</p>
   <div class="ecrit" id="mcorps" contenteditable="true" spellcheck="true">${versHtml(ed.corps)}</div>
   <p>${pillBloc('formule')}</p><div class="sig">${esc(m.nom_signature)}</div></div>
+  <div class="card recueil"><h2>Ce que je cherche</h2>
+  <p class="auto" style="margin:0 0 8px">Proposé en cases dans Ctrl+Alt+M quand tu choisis ce courrier ; ce que tu coches s'écrit à la place de l'étiquette « Ce que je cherche ». Une ligne par élément :</p>
+  <ul class="empty syntaxe"><li><code># Signes diurnes</code> : un titre de groupe</li>
+  <li><code>[ ] Asthénie</code> : une case. 1 clic = présent, 2 clics = absent (« pas d'asthénie »)</li>
+  <li><code>[ ] Signe de Tinel = Tinel positif | Tinel négatif</code> : la case avec ses phrases</li>
+  <li><code>Score d'Epworth : ___ /24</code> : un champ (« score d'Epworth à 14/24 »)</li>
+  <li><code>Côté : ( ) droit | gauche | bilatéral</code> : une liste de choix</li>
+  <li><code>Depuis : ___ = évoluant depuis {}</code> : la phrase du champ, {} = ce que tu tapes</li></ul>
+  <textarea id="mrecueil" rows="10" spellcheck="true" placeholder="# Signes recherchés&#10;[ ] Premier signe">${esc(ed.recueil||'')}</textarea></div>
   ${ed.nouveau?'':`<label class="sw"><input type="checkbox" id="mvisible"${visible?' checked':''}> Proposer ce courrier dans Ctrl+Alt+M</label>`}
   <div class="actions"><button class="go" id="msave">Enregistrer</button>${ed.nouveau?'<button id="mannul">Annuler</button>':`<button id="mdup">Dupliquer</button><button id="mexp">Exporter</button>${ed.source==='perso'?'<button id="msupp">Supprimer</button>':ed.source==='modifie'?'<button id="msupp">Revenir à la version commune</button>':''}`}<span class="etat" id="metat">${esc(ed.msg||(ed.sale?'Modifications non enregistrées':''))}</span></div>
   </div><div class="aide" id="maide">${aide()}</div></div>`;
@@ -354,7 +371,7 @@ main.addEventListener('click',async e=>{
   if(id==='reset'){delete st.ch[st.sel];delete st.cu[st.sel];majPhrases();sauverStyleBientot();return}
   if(id==='gF'||id==='gH'){lireEditeur();st.g=id[1];render();return}
   if(id==='accueil'){if(quitterSiSale()){st.vue='';st.ed=null;st.mc=null;st.err='';render()}}
-  else if(id==='mnouveau'){if(quitterSiSale()){st.mc=null;st.sel=null;st.ed={nom:'',ancien:'',source:'perso',objet:'',corps:MODELE_NOUVEAU,nouveau:true,sale:true,msg:''};st.err='';render();$('mnom').focus()}}
+  else if(id==='mnouveau'){if(quitterSiSale()){st.mc=null;st.sel=null;st.ed={nom:'',ancien:'',source:'perso',objet:'',corps:MODELE_NOUVEAU,recueil:RECUEIL_NOUVEAU,nouveau:true,sale:true,msg:''};st.err='';render();$('mnom').focus()}}
   else if(id==='mannul'){st.ed=null;render()}
   else if(id==='msave'){await sauverMotif()}
   else if(id==='mdup'){lireEditeur();st.mc=null;st.ed={...st.ed,nom:st.ed.nom+' (copie)',ancien:'',source:'perso',nouveau:true,sale:true,msg:''};render();$('mnom').focus()}
@@ -385,6 +402,7 @@ main.addEventListener('input',e=>{
  if(st.vue==='courriers'&&st.ed){
   if(t.id==='mnom'){st.ed.nom=t.value;st.ed.sale=true;etatSale();return}
   if(t.id==='mobjet'||t.id==='mcorps'){st.ed.sale=true;etatSale();return}
+  if(t.id==='mrecueil'){st.ed.recueil=t.value;st.ed.sale=true;etatSale();document.querySelectorAll('.feuille [data-tok="RECUEIL"]').forEach(x=>x.textContent=apercuRecueil());return}
   if(t.id==='cu'){st.cu[st.sel]=t.value;st.ch[st.sel]='perso';document.querySelectorAll('.feuille [data-k="'+st.sel+'"]').forEach(x=>x.textContent=rendu(st.sel)||'(aucune phrase)');document.querySelectorAll('#maide .opt').forEach(o=>o.classList.remove('on'));sauverStyleBientot();return}
  }
  if(t.id==='cu'){st.cu[st.sel]=t.value;st.ch[st.sel]='perso';$('let').innerHTML=letter();document.querySelectorAll('.side .opt').forEach(o=>o.classList.remove('on'));return}
@@ -398,7 +416,7 @@ main.addEventListener('change',async e=>{
  if(t.id==='mins'){const v=t.value;t.value='';if(v)insererChamp(v);return}
  if(t.id==='mvisible'){lireEditeur();const n=st.ed.ancien;st.masques=st.masques.filter(x=>x!==n);if(!t.checked)st.masques.push(n);try{await enregistrer();st.err=''}catch(x){st.err=x.message}render();return}
  if(t.id==='mimport'&&t.files[0]){if(!quitterSiSale())return;const f=t.files[0],texte=(await f.text()).replace(/^\ufeff/,''),d=decouper(texte);
-  st.mc=null;st.ed={nom:f.name.replace(/\.txt$/i,''),ancien:'',source:'perso',objet:d.objet,corps:d.corps,nouveau:true,sale:true,msg:'Importé : vérifie puis enregistre.'};render();return}
+  st.mc=null;st.ed={nom:f.name.replace(/\.txt$/i,''),ancien:'',source:'perso',objet:d.objet,corps:d.corps,recueil:d.recueil,nouveau:true,sale:true,msg:'Importé : vérifie puis enregistre.'};render();return}
  if(t.id==='entete'&&t.files[0]){try{const r=await fetch('/api/entete',{method:'POST',headers:{'X-Jeton':JETON,'Content-Type':'application/octet-stream'},body:t.files[0]});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.erreur||r.status);st.entete=true;st.err=''}catch(x){st.err='Papier à en-tête non enregistré : '+x.message}render();return}
  if(t.id!=='file'||!t.files[0])return;
  if(!st.id){st.err='Indique d\'abord ton nom dans le logiciel.';render();return}

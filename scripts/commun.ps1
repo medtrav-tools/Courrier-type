@@ -427,3 +427,94 @@ function Format-Accords([string]$texte, [bool]$tu, [bool]$fem) {
     }
     return $texte.Replace('(e)', $(if ($fem) { 'e' } else { '' }))
 }
+
+# ---------- Recueil : ce que le médecin cherche pour un motif (cases et champs de Ctrl+Alt+M) ----------
+# Dans un courrier type, tout ce qui suit la ligne « --- Recueil --- » décrit la fenêtre de saisie :
+#   # Titre du groupe
+#   [ ] Ronflements                                   case : 1 clic présent, 2 clics absent (« pas de … »), 3 clics rien
+#   [ ] Signe de Tinel = Tinel positif | Tinel négatif   case avec ses phrases « présent | absent »
+#   Score d'Epworth : ___ /24                         champ à remplir (« score d'Epworth à 14/24 »)
+#   Côté : ( ) droit | gauche | bilatéral             liste de choix (« côté droit »)
+# « = phrase avec {} » après un champ ou une liste donne sa phrase ({} = la valeur saisie).
+# Dans le texte, {RECUEIL} reçoit les phrases (sans étiquette, elles s'ajoutent à la fin du 1er paragraphe).
+function Split-Motif([string]$texte) {
+    $t = $texte -replace "`r", ''
+    $m = [regex]::Match($t, '(?im)^[ \t]*-{3,}[ \t]*recueil\b.*$')
+    if (-not $m.Success) { return @{ corps = $t; recueil = '' } }
+    return @{ corps = $t.Substring(0, $m.Index); recueil = $t.Substring($m.Index + $m.Length) }
+}
+function Read-Recueil([string]$rec) {
+    $groupes = New-Object System.Collections.ArrayList
+    $g = $null
+    foreach ($ligne in ($rec -split "`n")) {
+        $l = $ligne.Trim()
+        if (-not $l -or $l.StartsWith('//')) { continue }
+        if ($l -match '^#+\s*(.*)$') {
+            $g = [pscustomobject]@{ titre = $Matches[1].Trim(); items = (New-Object System.Collections.ArrayList) }
+            [void]$groupes.Add($g); continue
+        }
+        if (-not $g) { $g = [pscustomobject]@{ titre = ''; items = (New-Object System.Collections.ArrayList) }; [void]$groupes.Add($g) }
+        $modele = ''
+        if ($l -match '^(.+?)\s+=\s+(.+)$') { $l = $Matches[1].Trim(); $modele = $Matches[2].Trim() }
+        if ($l -match '^(.+?)\s*:\s*\(\s*\)\s*(.+)$') {
+            $opts = @($Matches[2] -split '\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+            [void]$g.items.Add([pscustomobject]@{ type = 'choix'; libelle = $Matches[1].Trim(); options = $opts; modele = $modele })
+        } elseif ($l -match '^(.+?)\s*:?\s*_{3,}\s*(.*)$') {
+            [void]$g.items.Add([pscustomobject]@{ type = 'champ'; libelle = $Matches[1].Trim(); unite = $Matches[2].Trim(); modele = $modele })
+        } else {
+            $lib = ($l -replace '^\[\s*[xX ]?\s*\]\s*', '').Trim()
+            $oui = ''; $non = ''
+            if ($modele) { $p = $modele -split '\|', 2; $oui = $p[0].Trim(); if ($p.Count -gt 1) { $non = $p[1].Trim() } }
+            if ($lib) { [void]$g.items.Add([pscustomobject]@{ type = 'case'; libelle = $lib; oui = $oui; non = $non }) }
+        }
+    }
+    return @($groupes | Where-Object { $_.items.Count -gt 0 })
+}
+# Première lettre en minuscule, sauf sigle (TSH, EMG…)
+function ConvertTo-Minuscule([string]$s) {
+    if ($s.Length -gt 1 -and $s.Substring(0, 2) -cmatch '^[A-ZÀ-Ý][a-zà-ÿ'' ]') { return $s.Substring(0, 1).ToLower() + $s.Substring(1) }
+    if ($s.Length -eq 1) { return $s.ToLower() }
+    return $s
+}
+function Get-De([string]$s) { if ($s -match '^(?i)[aeiouyéèêëàâîïôûh]') { return "d'$s" } return "de $s" }
+# $reponses : pour chaque item (dans l'ordre), 'oui' / 'non' / '' pour une case, la valeur saisie pour un champ ou une liste
+function Format-Groupe($g, [object[]]$reponses) {
+    $pos = @(); $nonsPerso = @(); $neg = @()
+    for ($i = 0; $i -lt $g.items.Count; $i++) {
+        $it = $g.items[$i]; $v = ([string]$reponses[$i]).Trim()
+        if (-not $v) { continue }
+        switch ($it.type) {
+            'case' {
+                if ($v -eq 'oui') { $pos += $(if ($it.oui) { $it.oui } else { ConvertTo-Minuscule $it.libelle }) }
+                elseif ($v -eq 'non') { if ($it.non) { $nonsPerso += $it.non } else { $neg += (ConvertTo-Minuscule $it.libelle) } }
+            }
+            'champ' {
+                if ($it.modele) { $pos += $it.modele.Replace('{}', $v) }
+                else {
+                    $u = $it.unite; if ($u -and -not $u.StartsWith('/')) { $u = " $u" }
+                    $pos += "$(ConvertTo-Minuscule $it.libelle) à $v$u"
+                }
+            }
+            'choix' { $pos += $(if ($it.modele) { $it.modele.Replace('{}', $v) } else { "$(ConvertTo-Minuscule $it.libelle) $v" }) }
+        }
+    }
+    if (-not $pos.Count -and -not $nonsPerso.Count -and -not $neg.Count) { return '' }
+    # Avec un élément présent : « a, b et c, sans d ni e » ; sinon : « pas de d, d'e ni de f »
+    $texte = ''
+    if ($pos.Count) {
+        $texte = Join-Liste ($pos + $nonsPerso)
+        if ($neg.Count) {
+            $sans = if ($neg.Count -eq 1) { $neg[0] } else { (($neg[0..($neg.Count - 2)]) -join ', ') + ' ni ' + $neg[-1] }
+            $texte += ", sans $sans"
+        }
+    } else {
+        $parts = @($nonsPerso)
+        if ($neg.Count) {
+            $de = @($neg | ForEach-Object { Get-De $_ })
+            $parts += 'pas ' + $(if ($de.Count -eq 1) { $de[0] } else { (($de[0..($de.Count - 2)]) -join ', ') + ' ni ' + $de[-1] })
+        }
+        $texte = $parts -join ', '
+    }
+    if ($g.titre) { return "$($g.titre) : $texte." }
+    return "$(ConvertTo-Majuscule $texte)."
+}

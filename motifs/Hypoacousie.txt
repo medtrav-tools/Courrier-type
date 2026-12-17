@@ -1,0 +1,24 @@
+Objet : Hypoacousie
+
+{OUVERTURE} {IL_ELLE} se plaint d'une baisse de l'audition. {RECUEIL} {PHRASE_POSTE}
+
+Devant cette hypoacousie, possiblement d'origine professionnelle, je te/vous l'adresse pour avis spécialisé et audiométrie tonale et vocale.{PHRASE_APTITUDE} {SUIVI} {REMERCIEMENT}
+
+--- Recueil ---
+# Plainte
+Côté : ( ) droite | gauche | bilatérale = hypoacousie {}
+Depuis : ___ = évoluant depuis {}
+[ ] Acouphènes
+[ ] Vertiges
+[ ] Otalgie
+[ ] Otorrhée
+[ ] Gêne en milieu bruyant = gêne en milieu bruyant | pas de gêne particulière en milieu bruyant
+# Exposition au bruit
+Années d'exposition au bruit : ___ = exposition au bruit depuis {} ans
+Niveau sonore au poste : ___ dB(A) = niveau sonore estimé au poste à {} dB(A)
+[ ] Port régulier de protections auditives = port régulier de protections auditives | protections auditives non portées ou de façon irrégulière
+[ ] Exposition aux solvants ototoxiques = exposition à des solvants ototoxiques | pas d'exposition aux solvants ototoxiques
+[ ] Bruit hors travail (chasse, musique, moteurs) = exposition sonore extra-professionnelle | pas d'exposition sonore extra-professionnelle notable
+# Examen
+[ ] Otoscopie normale = otoscopie normale | otoscopie anormale
+Audiométrie de dépistage : ___ = audiométrie de dépistage : {}

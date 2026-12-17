@@ -47,6 +47,23 @@ Dans l'app **Courrier MT**, bouton **Mes courriers** : on écrit directement dan
 
 Les courriers communs (`motifs\`) ne sont jamais modifiés : un changement crée une version personnelle dans `local\motifs\`, qui les remplace sur ce poste (bouton « Revenir à la version commune »). Pour qu'un courrier devienne commun à tous, il faut l'ajouter à `motifs\` dans le dépôt.
 
+## Ce que je cherche (recueil par motif)
+
+Chaque courrier type peut proposer, dans Ctrl+Alt+M, une liste de ce qu'il faut rechercher pour ce motif (exemples fournis : SAOS, Goitre, Hypoacousie, Paresthésies). On la remplit dans **Mes courriers > Ce que je cherche**, une ligne par élément :
+
+| Ligne | Dans Ctrl+Alt+M | Dans le courrier |
+|---|---|---|
+| `# Signes diurnes` | un titre de groupe | « Signes diurnes : … » |
+| `[ ] Asthénie` | une case : 1 clic présent (vert), 2 clics absent (rouge), 3 clics rien | « asthénie » ou « pas d'asthénie » |
+| `[ ] Signe de Tinel = Tinel positif \| Tinel négatif` | une case avec ses phrases | « Tinel positif » ou « Tinel négatif » |
+| `Score d'Epworth : ___ /24` | un champ | « score d'Epworth à 14/24 » |
+| `Côté : ( ) droit \| gauche \| bilatéral` | une liste de choix | « côté droit » |
+| `Depuis : ___ = évoluant depuis {}` | un champ avec sa phrase | « évoluant depuis 6 mois » |
+
+Les phrases s'écrivent à la place de l'étiquette **Ce que je cherche** (`{RECUEIL}`), ou à la fin du premier paragraphe s'il n'y en a pas. Exemple : « Signes diurnes : asthénie, céphalées matinales et score d'Epworth à 14/24, sans somnolence diurne. » La TA et les facteurs de risque cardiovasculaire ne s'affichent que pour les courriers qui les utilisent (HTA).
+
+Dans le fichier `.txt`, la liste suit la ligne `--- Recueil ---`, après le texte du courrier.
+
 ## Format d'un courrier type
 
 Créer `motifs\<MOTIF>.txt` : la première ligne contient `Objet : …`, une ligne vide sépare chaque paragraphe, et les champs `{…}` sont remplis automatiquement. Voir `motifs\HTA.txt`.

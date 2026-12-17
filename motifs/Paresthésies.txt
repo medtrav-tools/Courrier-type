@@ -1,0 +1,27 @@
+Objet : Paresthésies des membres supérieurs
+
+{OUVERTURE} {IL_ELLE} se plaint de paresthésies des membres supérieurs. {RECUEIL} {PHRASE_POSTE}
+
+Devant ce tableau évocateur d'un syndrome canalaire, je te/vous l'adresse pour la réalisation d'un électromyogramme (EMG) et avis.{PHRASE_APTITUDE} {SUIVI} {REMERCIEMENT}
+
+--- Recueil ---
+# Plainte
+Localisation : ( ) la main droite | la main gauche | les deux mains = touchant {}
+Territoire : ( ) médian (3 premiers doigts) | ulnaire (4e et 5e doigts) | toute la main = territoire {}
+Depuis : ___ = évoluant depuis {}
+[ ] Recrudescence nocturne = recrudescence nocturne | pas de recrudescence nocturne
+[ ] Réveils nocturnes
+[ ] Douleurs
+[ ] Maladresse, lâchage d'objets = maladresse avec lâchage d'objets | pas de lâchage d'objets
+[ ] Amélioration en secouant la main = amélioration en secouant la main | pas d'amélioration en secouant la main
+# Examen clinique
+[ ] Signe de Tinel au canal carpien = signe de Tinel positif au canal carpien | signe de Tinel négatif au canal carpien
+[ ] Manœuvre de Phalen positive = manœuvre de Phalen positive | manœuvre de Phalen négative
+[ ] Tinel au coude = signe de Tinel positif au coude | signe de Tinel négatif au coude
+[ ] Hypoesthésie
+[ ] Déficit moteur
+[ ] Amyotrophie thénarienne = amyotrophie thénarienne | pas d'amyotrophie thénarienne
+# Terrain
+[ ] Diabète
+[ ] Hypothyroïdie
+[ ] Gestes répétitifs ou vibrations au poste = gestes répétitifs ou outils vibrants au poste | pas de geste répétitif ni de vibrations au poste
