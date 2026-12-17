@@ -174,7 +174,11 @@ $script:y += 6; Add-Titre 'Courrier'
 $l = New-Object System.Windows.Forms.Label; $l.Text = 'Motif'; $l.Location = New-Object System.Drawing.Point 20, ($script:y + 3); $l.AutoSize = $true; $f.Controls.Add($l)
 $cbMotif = New-Object System.Windows.Forms.ComboBox; $cbMotif.DropDownStyle = 'DropDownList'
 foreach ($m in $motifs) { [void]$cbMotif.Items.Add($m.BaseName) }
-if ($cbMotif.Items.Count -gt 0) { $cbMotif.SelectedIndex = 0 }
+# Courrier choisi d'office : celui qui s'appelle « vierge » (pour tout ce qui sort des motifs), sinon le premier
+if ($cbMotif.Items.Count -gt 0) {
+    $cbMotif.SelectedIndex = 0
+    for ($i = 0; $i -lt $cbMotif.Items.Count; $i++) { if ((Remove-Accents ([string]$cbMotif.Items[$i])).Trim() -match '^(?i)vierge$') { $cbMotif.SelectedIndex = $i; break } }
+}
 $cbMotif.Location = New-Object System.Drawing.Point 175, $script:y; $cbMotif.Width = 200
 $f.Controls.Add($cbMotif); $script:y += 28
 
