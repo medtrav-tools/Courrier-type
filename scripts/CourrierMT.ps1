@@ -86,6 +86,11 @@ foreach ($m in $base) {
 
 # Motifs disponibles
 $motifs = @(Get-ChildItem $DossierMotifs -Filter *.txt | Sort-Object Name)
+# Motifs décochés par le médecin dans l'assistant de réglage
+if (Test-Propriete $med 'motifs_masques') {
+    $visibles = @($motifs | Where-Object { @($med.motifs_masques) -notcontains $_.BaseName })
+    if ($visibles.Count) { $motifs = $visibles }
+}
 
 # ---------------- Fenêtre de validation ----------------
 $orange = [System.Drawing.Color]::FromArgb(255, 255, 214, 153)
@@ -255,6 +260,19 @@ $valeurs = @{
     '{IL_ELLE}' = $(if ($fem) { 'Elle' } else { 'Il' }); '{LE_LA}' = $(if ($fem) { 'la' } else { 'le' }); '{E}' = $e
     '{PHRASE_FRCV}' = $phraseFrcv; '{PHRASE_POSTE}' = $phrasePoste; '{PHRASE_APTITUDE}' = $phraseAptitude; '{DELAI}' = $cbDelai.Text.Trim()
 }
+# Blocs de style du médecin (assistant de réglage) : ouverture, demande, suivi, remerciement, appel, formule
+$blocsStyle = @()
+if (Test-Path $FichierStyle) { $blocsStyle = @((Read-Json $FichierStyle).blocs) }
+$style = if (Test-Propriete $med 'style') { $med.style } else { $null }
+$tu = $true
+if (Test-Propriete $style 'tu') { $tu = [bool]$style.tu }
+$champsStyle = @{ civ = $civ; nom = $nom; age = $tbAge.Text.Trim(); poste = $poste; emp = $emp; visite = $tbVisite.Text.Trim(); delai = $cbDelai.Text.Trim() }
+foreach ($cle in @('ouverture', 'demande', 'suivi', 'remerciement')) {
+    $valeurs['{' + $cle.ToUpper() + '}'] = Format-Style (Get-TexteBloc $blocsStyle $style $cle) $champsStyle $tu $fem
+}
+$appel = Format-Style (Get-TexteBloc $blocsStyle $style 'appel') $champsStyle $tu $fem $false
+$formule = Format-Style (Get-TexteBloc $blocsStyle $style 'formule') $champsStyle $tu $fem $false
+
 $motifNom = [string]$cbMotif.SelectedItem
 $brut = Get-Content (Join-Path $DossierMotifs "$motifNom.txt") -Raw -Encoding UTF8
 foreach ($k in $valeurs.Keys) { $brut = $brut.Replace($k, $valeurs[$k]) }
@@ -285,16 +303,32 @@ try {
     function Set-Champ([string]$tag, [string]$texte) {
         $col = $doc.SelectContentControlsByTag($tag)
         for ($i = 1; $i -le $col.Count; $i++) { $col.Item($i).Range.Text = $texte }
+        return $col.Count
     }
-    Set-Champ 'med_nom' $med.nom_entete
-    Set-Champ 'med_tel' ("Tél. : " + $med.tel)
-    Set-Champ 'med_mail' ("Email : " + $med.mail)
-    Set-Champ 'med_signature' $med.nom_signature
-    Set-Champ 'lieu_date' $lieuDate
-    Set-Champ 'objet' $objet
-    Set-Champ 'concernant' $concernant
-    Set-Champ 'entreprise' $entreprise
-    Set-Champ 'corps' ($blocs -join "`r")
+    # Pour un modèle Word personnel sans champ prévu : on remplace le texte d'origine
+    function Set-TexteRemplace([string]$ancien, [string]$nouveau) {
+        $fd = $doc.Content.Find
+        $fd.ClearFormatting(); $fd.Replacement.ClearFormatting()
+        [void]$fd.Execute($ancien, $true, $false, $false, $false, $false, $true, 0, $false, $nouveau, 2)
+    }
+    [void](Set-Champ 'med_nom' $med.nom_entete)
+    [void](Set-Champ 'med_tel' ("Tél. : " + $med.tel))
+    [void](Set-Champ 'med_mail' ("Email : " + $med.mail))
+    [void](Set-Champ 'med_signature' $med.nom_signature)
+    if ((Test-Propriete $med 'fonction') -and $med.fonction) { [void](Set-Champ 'med_fonction' $med.fonction) }
+    if ((Test-Propriete $med 'service') -and $med.service) { [void](Set-Champ 'med_service' $med.service) }
+    $rpps = if (Test-Propriete $med 'rpps') { [string]$med.rpps } else { '' }
+    $ccRpps = $doc.SelectContentControlsByTag('med_rpps')
+    for ($i = $ccRpps.Count; $i -ge 1; $i--) {
+        if ($rpps.Trim()) { $ccRpps.Item($i).Range.Text = "RPPS : $($rpps.Trim())" } else { $ccRpps.Item($i).Range.Paragraphs.Item(1).Range.Delete() | Out-Null }
+    }
+    [void](Set-Champ 'lieu_date' $lieuDate)
+    [void](Set-Champ 'objet' $objet)
+    [void](Set-Champ 'concernant' $concernant)
+    [void](Set-Champ 'entreprise' $entreprise)
+    [void](Set-Champ 'corps' ($blocs -join "`r"))
+    if ($appel -and (Set-Champ 'appel' $appel) -eq 0) { Set-TexteRemplace 'Cher(e) confrère,' $appel }
+    if ($formule -and (Set-Champ 'formule' $formule) -eq 0) { Set-TexteRemplace 'Confraternellement,' $formule }
 
     # Signature : insérée seulement ici, après validation
     $sig = $doc.SelectContentControlsByTag('signature')

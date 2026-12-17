@@ -16,19 +16,24 @@ Tout fonctionne **en local** : capture d'écran en mémoire, reconnaissance de t
 ## Installation
 
 1. Télécharger le dépôt (bouton **Code > Download ZIP**), faire clic droit sur le zip > Propriétés > **Débloquer**, puis décompresser.
-2. Double-cliquer sur `INSTALLER.cmd`. Quatre raccourcis apparaissent sur le Bureau :
+2. Ouvrir le logiciel métier sur un dossier salarié, puis double-cliquer sur `INSTALLER.cmd`. Cinq raccourcis apparaissent sur le Bureau :
    - **Courrier MT** (Ctrl+Alt+M) ;
    - **Aptitude MT** (Ctrl+Alt+A) ;
+   - **réglages** ;
    - **réglage des zones** ;
    - **mise à jour**.
-3. Dans `local\medecins\`, renommer `exemple.json` avec le nom affiché après « User = » dans la barre de titre du logiciel métier, puis le compléter.
-4. Lancer une fois le **réglage des zones**, dossier salarié ouvert. Il s'agit de tracer un rectangle autour de chaque valeur.
+3. L'**assistant de réglage** s'ouvre dans le navigateur. Il compte trois écrans et prend deux minutes :
+   - **Moi** : coordonnées et signature. Le nom est lu dans la barre de titre du logiciel ;
+   - **Mon style** : un courrier d'exemple ; on clique sur une phrase pour choisir sa formulation (tutoiement ou vouvoiement, formule d'appel, ouverture, demande, suivi, remerciement, formule finale). Le choix s'applique à tous les courriers ;
+   - **C'est prêt** : choix des motifs et réglage des zones de lecture.
+
+Pour tout changer plus tard : raccourci **Courrier MT - réglages**. La page est servie par le poste lui-même (adresse `localhost`) : rien ne part sur internet.
 
 ## Personnalisation (dossier `local/`, jamais versionné)
 
 | Élément | Emplacement |
 |---|---|
-| Réglages du médecin (nom, coordonnées, lieu, dossiers d'enregistrement) | `local\medecins\<Nom>.json` |
+| Réglages du médecin (coordonnées, style d'écriture, motifs affichés) : à modifier avec l'assistant | `local\medecins\<Nom>.json` |
 | Signature, cachet (PNG) | `local\medecins\` |
 | Modèles Word personnalisés (en-tête, logo) | `local\modeles\Courrier.dotx`, `local\modeles\Attestation_aptitude.dotx` |
 | Base des métiers enrichie | `local\expositions.csv` |
@@ -40,9 +45,15 @@ Sans fichier dans `local\modeles\`, les modèles génériques de `modeles\` sont
 
 Créer `motifs\<MOTIF>.txt` : la première ligne contient `Objet : …`, une ligne vide sépare chaque paragraphe, et les champs `{…}` sont remplis automatiquement. Voir `motifs\HTA.txt`.
 
+Le motif ne contient que la partie médicale. Les phrases propres à chaque médecin s'insèrent avec `{OUVERTURE}`, `{DEMANDE}`, `{SUIVI}` et `{REMERCIEMENT}` ; la formule d'appel et la formule finale sont ajoutées par le modèle Word. Les propositions de l'assistant sont dans `donnees\style.json`.
+
 ## Mise à jour
 
 Double-cliquer sur le raccourci **Courrier MT - mise à jour** (ou `METTRE A JOUR.cmd`) : la dernière version est téléchargée depuis GitHub. Le dossier `local` n'est jamais modifié.
+
+Après la mise à jour qui ajoute l'assistant, relancer une fois `INSTALLER.cmd` pour créer le raccourci **Courrier MT - réglages**.
+
+Un modèle Word personnel (`local\modeles\Courrier.dotx`) garde sa mise en page : les lignes « Cher(e) confrère, » et « Confraternellement, » y sont remplacées par les formules choisies.
 
 ## Signature
 

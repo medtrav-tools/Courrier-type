@@ -1,0 +1,22 @@
+{
+  "blocs": [
+    { "cle": "appel", "nom": "Formule d'appel", "options": [
+      "Cher(e) confrère,", "Cher confrère,", "Chère consœur,", "Cher ami,", "Cher collègue," ] },
+    { "cle": "ouverture", "nom": "Phrase d'ouverture", "options": [
+      "Je reçois ce jour en {visite} {civ} {nom}, {age} ans, {poste} chez {emp}.",
+      "J'ai vu ce jour en {visite} {civ} {nom}, {age} ans, qui travaille comme {poste} chez {emp}.",
+      "Je {te} adresse {civ} {nom}, {age} ans, {poste} chez {emp}, vu{e} ce jour en {visite}." ] },
+    { "cle": "demande", "nom": "Ta demande", "options": [
+      "Je {te} l'adresse pour avis et prise en charge.",
+      "Merci de bien vouloir {le} recevoir pour avis et prise en charge.",
+      "Je souhaiterais avoir {ton} avis sur la conduite à tenir." ] },
+    { "cle": "suivi", "nom": "Le suivi", "options": [
+      "Je {le} revois dans {delai}.",
+      "Je {le} reverrai à réception de {ton} avis.",
+      "Je {le} revois dans {delai} pour faire le point avec {ton} retour." ] },
+    { "cle": "remerciement", "nom": "Remerciement", "options": [
+      "{Ton} retour me serait très utile.", "Je {te} remercie par avance.", "Merci de me tenir au courant.", "" ] },
+    { "cle": "formule", "nom": "Formule finale", "options": [
+      "Confraternellement,", "Bien confraternellement,", "Bien amicalement,", "Bien à {toi}," ] }
+  ]
+}

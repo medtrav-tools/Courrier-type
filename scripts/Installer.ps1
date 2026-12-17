@@ -34,6 +34,15 @@ try {
     $lnk4.IconLocation = (Join-Path $env:SystemRoot 'System32\shell32.dll') + ',238'
     $lnk4.Save()
 
+    $lnk5 = $sh.CreateShortcut((Join-Path $bureau 'Courrier MT - réglages.lnk'))
+    $lnk5.TargetPath = $ps
+    $lnk5.Arguments = '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + (Join-Path $PSScriptRoot 'Reglages.ps1') + '"'
+    $lnk5.WorkingDirectory = $PSScriptRoot
+    $lnk5.WindowStyle = 7
+    $lnk5.IconLocation = (Join-Path $env:SystemRoot 'System32\shell32.dll') + ',316'
+    $lnk5.Description = 'Mon profil, ma façon d''écrire, mes motifs'
+    $lnk5.Save()
+
     $lnk2 = $sh.CreateShortcut((Join-Path $bureau 'Courrier MT - réglage des zones.lnk'))
     $lnk2.TargetPath = $ps
     $lnk2.Arguments = '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + (Join-Path $PSScriptRoot 'Reglage-zones.ps1') + '"'
@@ -44,19 +53,15 @@ try {
 
     Write-Host ''
     Write-Host 'Installation terminée.' -ForegroundColor Green
-    Write-Host 'Quatre raccourcis ont été créés sur le Bureau :'
+    Write-Host 'Cinq raccourcis ont été créés sur le Bureau :'
     Write-Host '  - « Courrier MT » : se lance aussi avec Ctrl+Alt+M'
     Write-Host '  - « Aptitude MT » : se lance aussi avec Ctrl+Alt+A'
-    Write-Host '  - « Courrier MT - réglage des zones » : à lancer une première fois'
+    Write-Host '  - « Courrier MT - réglages » : ton profil, ta façon d''écrire, tes motifs'
+    Write-Host '  - « Courrier MT - réglage des zones » : lecture de l''écran'
     Write-Host '  - « Courrier MT - mise à jour » : télécharge la dernière version depuis internet'
     Write-Host ''
-    $loc = Join-Path $racine 'local\medecins'
-    if (-not (Test-Path $loc)) {
-        New-Item -ItemType Directory -Path $loc -Force | Out-Null
-        Copy-Item (Join-Path $racine 'medecins\exemple.json') (Join-Path $loc 'exemple.json')
-    }
-    Write-Host "Réglages personnels et signature (PNG) : $loc"
-    Write-Host 'Renommez exemple.json avec votre nom tel qu''il apparaît après « User = » dans le logiciel.'
+    Write-Host 'L''assistant de réglage s''ouvre dans le navigateur (de préférence avec le logiciel ouvert sur un dossier salarié).'
+    Start-Process $ps -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $PSScriptRoot 'Reglages.ps1') + '"'))
 }
 catch {
     Write-Host "Erreur : $($_.Exception.Message)" -ForegroundColor Red

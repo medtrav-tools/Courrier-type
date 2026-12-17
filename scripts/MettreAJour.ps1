@@ -16,7 +16,7 @@ try {
     $src = Get-ChildItem $tmp -Directory | Where-Object { $_.Name -like 'courrier-type*' } | Select-Object -First 1
     if (-not $src) { throw 'Archive téléchargée inattendue.' }
 
-    foreach ($d in @('scripts', 'modeles', 'motifs', 'donnees', 'medecins')) {
+    foreach ($d in @('scripts', 'modeles', 'motifs', 'donnees', 'medecins', 'reglages')) {
         $s = Join-Path $src.FullName $d
         if (Test-Path $s) {
             $cible = Join-Path $racine $d

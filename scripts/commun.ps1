@@ -342,3 +342,61 @@ function Read-Zones {
 function Show-Message([string]$texte, [string]$titre = 'Courrier MT', [string]$icone = 'Information') {
     [void][System.Windows.Forms.MessageBox]::Show($texte, $titre, 'OK', $icone)
 }
+
+# ---------- Style d'écriture du médecin (blocs communs à tous les courriers) ----------
+$FichierStyle = Join-Path $DossierDonnees 'style.json'
+
+function Read-Json([string]$chemin) { return Get-Content $chemin -Raw -Encoding UTF8 | ConvertFrom-Json }
+function Save-Json([string]$chemin, $objet) {
+    $d = Split-Path $chemin
+    if (-not (Test-Path $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+    [IO.File]::WriteAllText($chemin, ($objet | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding $false))
+}
+function Test-Propriete($o, [string]$nom) { return ($null -ne $o) -and ($o.PSObject.Properties.Name -contains $nom) }
+
+# Texte brut du bloc choisi par le médecin (proposition n° i, ou sa phrase « à ma façon »)
+function Get-TexteBloc($blocs, $style, [string]$cle) {
+    $b = @($blocs | Where-Object { $_.cle -eq $cle })[0]
+    if (-not $b) { return '' }
+    $choix = $null
+    if ((Test-Propriete $style 'choix') -and (Test-Propriete $style.choix $cle)) { $choix = $style.choix.$cle }
+    if ("$choix" -eq 'perso' -and (Test-Propriete $style 'perso') -and (Test-Propriete $style.perso $cle)) { return [string]$style.perso.$cle }
+    $i = 0
+    if ("$choix" -match '^\d+$') { $i = [int]"$choix" }
+    if ($i -ge @($b.options).Count) { $i = 0 }
+    return [string]@($b.options)[$i]
+}
+
+function ConvertTo-Majuscule([string]$s) { if ($s) { return $s.Substring(0, 1).ToUpper() + $s.Substring(1) } return $s }
+
+# Remplit un bloc : champs {nom}, {age}…, tutoiement {te}/{ton}/{toi}, accords {il}/{le}/{e},
+# et dans les phrases libres : il/elle, le/la, te/vous, ton/votre, (e). Même logique que la page de réglage.
+# $accords = $false pour l'appel et la formule finale : « Cher(e) confrère » parle du confrère, pas du salarié.
+function Format-Style([string]$texte, [hashtable]$champs, [bool]$tu, [bool]$fem, [bool]$accords = $true) {
+    if (-not $texte) { return '' }
+    $script:FsV = @{
+        te = $(if ($tu) { 'te' } else { 'vous' }); ton = $(if ($tu) { 'ton' } else { 'votre' }); toi = $(if ($tu) { 'toi' } else { 'vous' })
+        il = $(if ($fem) { 'elle' } else { 'il' }); le = $(if ($fem) { 'la' } else { 'le' }); e = $(if ($fem) { 'e' } else { '' })
+    }
+    foreach ($k in $champs.Keys) { $script:FsV[$k.ToLower()] = [string]$champs[$k] }
+    $r = [regex]::Replace($texte, '\{(\w+)\}', {
+        param($m)
+        $k = $m.Groups[1].Value
+        if (-not $script:FsV.ContainsKey($k.ToLower())) { return $m.Value }
+        $s = [string]$script:FsV[$k.ToLower()]
+        if ($k[0] -cmatch '[A-Z]') { $s = ConvertTo-Majuscule $s }
+        return $s
+    })
+    foreach ($paire in @(@('il/elle', 'il'), @('le/la', 'le'), @('te/vous', 'te'), @('ton/votre', 'ton'))) {
+        $script:FsCle = $paire[1]
+        $r = [regex]::Replace($r, '(?<!\p{L})' + [regex]::Escape($paire[0]) + '(?!\p{L})', {
+            param($m)
+            $s = $script:FsV[$script:FsCle]
+            if ($m.Value[0] -cmatch '[A-Z]') { $s = ConvertTo-Majuscule $s }
+            return $s
+        }, 'IgnoreCase')
+    }
+    if ($accords) { $r = $r.Replace('(e)', $script:FsV['e']) }
+    $r = [regex]::Replace($r, '(?<!\p{L})(te|le|la) (?=[aeiouyéèêàh])', { param($m) $m.Groups[1].Value.Substring(0, 1) + "'" }, 'IgnoreCase')
+    return ($r -replace '\s{2,}', ' ').Trim()
+}

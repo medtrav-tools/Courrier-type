@@ -1,0 +1,180 @@
+﻿# Assistant de réglage (première installation, puis « Mes réglages »).
+# Une petite page s'ouvre dans le navigateur, servie par ce script sur le poste lui-même (localhost) :
+# rien n'est envoyé sur internet. Le script s'arrête seul 10 minutes après la fermeture de la page.
+
+. (Join-Path $PSScriptRoot 'commun.ps1')
+$ErrorActionPreference = 'Stop'
+
+$DossierProfils = Join-Path $DossierLocal 'medecins'
+$Page = Join-Path $Racine 'reglages\index.html'
+$Jeton = [guid]::NewGuid().ToString('N')
+
+function Get-NomFichier([string]$id) { return (($id -replace '[\\/:*?"<>|]', '').Trim()) }
+
+# Nom du médecin affiché dans la barre de titre du logiciel (« User = Prénom NOM [ … ] »)
+function Get-IdDetecte {
+    try {
+        $fen = Find-FenetreLogiciel
+        if ($fen -and $fen.Titre -match 'User\s*=\s*([^\[\]]+?)\s*\[') { return $Matches[1].Trim() }
+    } catch { }
+    return ''
+}
+
+function Get-Profils { return @(Get-ChildItem $DossierProfils -Filter *.json -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -ne 'exemple' }) }
+
+function Get-ImageEnData([string]$chemin) {
+    if (-not $chemin -or -not (Test-Path $chemin)) { return $null }
+    $type = if ($chemin -match '\.jpe?g$') { 'image/jpeg' } else { 'image/png' }
+    return "data:$type;base64," + [Convert]::ToBase64String([IO.File]::ReadAllBytes($chemin))
+}
+
+function Get-Etat {
+    $id = Get-IdDetecte
+    $detecte = [bool]$id
+    $profils = Get-Profils
+    if (-not $id -and $profils.Count -eq 1) { $id = $profils[0].BaseName }
+    $med = $null
+    if ($id) {
+        $f = Join-Path $DossierProfils ((Get-NomFichier $id) + '.json')
+        if (Test-Path $f) { $med = Read-Json $f }
+    }
+    $p = [ordered]@{
+        nom_entete = $(if ($id) { "Dr $id" } else { '' }); fonction = 'Médecin du travail'; service = 'Service de santé au travail'
+        tel = ''; mail = ''; lieu = ''; nom_signature = $(if ($id) { "Dr $id" } else { '' }); rpps = ''; dossier_courriers = ''
+    }
+    foreach ($k in @($p.Keys)) { if ((Test-Propriete $med $k) -and $null -ne $med.$k) { $p[$k] = [string]$med.$k } }
+    $sig = $null
+    if ((Test-Propriete $med 'signature') -and $med.signature) { $sig = Get-ImageEnData (Join-Path $DossierProfils $med.signature) }
+    $motifs = @(Get-ChildItem $DossierMotifs -Filter *.txt | Sort-Object Name | ForEach-Object {
+        $premiere = (Get-Content $_.FullName -Encoding UTF8 -TotalCount 1)
+        $objet = if ($premiere -match '^\s*Objet\s*:\s*(.+)$') { $Matches[1].Trim() } else { '' }
+        [ordered]@{ nom = $_.BaseName; objet = $objet }
+    })
+    $masques = @()
+    if (Test-Propriete $med 'motifs_masques') { $masques = @($med.motifs_masques) }
+    $style = $null
+    if (Test-Propriete $med 'style') { $style = $med.style }
+    return [ordered]@{
+        id = $id; detecte = $detecte; existant = [bool]$med
+        profil = $p; signature = $sig
+        style = $style
+        motifs_masques = $masques
+        blocs = @((Read-Json $FichierStyle).blocs)
+        motifs = $motifs
+        zones = (Test-Path $FichierZones)
+    }
+}
+
+# Charge le profil (ou en crée un) en gardant les réglages que la page ne connaît pas (cachet, dossier des aptitudes…)
+function Get-Profil([string]$id) {
+    $f = Join-Path $DossierProfils ((Get-NomFichier $id) + '.json')
+    if (Test-Path $f) { return @{ Fichier = $f; Med = (Read-Json $f) } }
+    $base = Join-Path $Racine 'medecins\exemple.json'
+    $med = if (Test-Path $base) { Read-Json $base } else { [pscustomobject]@{} }
+    return @{ Fichier = $f; Med = $med }
+}
+function Set-Valeur($o, [string]$nom, $valeur) { $o | Add-Member -NotePropertyName $nom -NotePropertyValue $valeur -Force }
+
+# Le fichier exemple copié à l'installation ferait passer le mauvais profil : on le retire une fois le vrai créé
+function Remove-ExempleLocal {
+    $ex = Join-Path $DossierProfils 'exemple.json'
+    if ((Test-Path $ex) -and ((Read-Json $ex).nom_entete -eq 'Dr Prénom NOM')) { Remove-Item $ex -Force }
+}
+
+function Save-Reglages($d) {
+    $id = Get-NomFichier ([string]$d.id)
+    if (-not $id) { throw 'Le nom affiché dans le logiciel est obligatoire.' }
+    $pr = Get-Profil $id
+    foreach ($k in @('nom_entete', 'fonction', 'service', 'tel', 'mail', 'lieu', 'nom_signature', 'rpps', 'dossier_courriers')) {
+        if (Test-Propriete $d.profil $k) { Set-Valeur $pr.Med $k ([string]$d.profil.$k) }
+    }
+    if (Test-Propriete $d 'style') { Set-Valeur $pr.Med 'style' $d.style }
+    if (Test-Propriete $d 'motifs_masques') { Set-Valeur $pr.Med 'motifs_masques' @($d.motifs_masques) }
+    Save-Json $pr.Fichier $pr.Med
+    Remove-ExempleLocal
+}
+
+function Save-Signature($d) {
+    $id = Get-NomFichier ([string]$d.id)
+    if (-not $id) { throw 'Indique d''abord ton nom affiché dans le logiciel.' }
+    if ([string]$d.data -notmatch '^data:image/(png|jpeg);base64,(.+)$') { throw 'Image non reconnue (PNG ou JPEG attendu).' }
+    $ext = if ($Matches[1] -eq 'jpeg') { 'jpg' } else { 'png' }
+    $nomImage = "$($id)_signature.$ext"
+    New-Item -ItemType Directory -Path $DossierProfils -Force | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $DossierProfils $nomImage), [Convert]::FromBase64String($Matches[2]))
+    $pr = Get-Profil $id
+    Set-Valeur $pr.Med 'signature' $nomImage
+    Save-Json $pr.Fichier $pr.Med
+    Remove-ExempleLocal
+}
+
+function Start-ReglageZones {
+    $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    Start-Process $ps -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $PSScriptRoot 'Reglage-zones.ps1') + '"'))
+}
+
+# ---------------- Petit serveur local ----------------
+function Send-Octets($ctx, [byte[]]$octets, [string]$type, [int]$code = 200) {
+    $r = $ctx.Response
+    $r.StatusCode = $code; $r.ContentType = $type
+    $r.Headers['Cache-Control'] = 'no-store'
+    $r.ContentLength64 = $octets.Length
+    $r.OutputStream.Write($octets, 0, $octets.Length)
+    $r.OutputStream.Close()
+}
+function Send-Json($ctx, $objet, [int]$code = 200) {
+    Send-Octets $ctx ([Text.Encoding]::UTF8.GetBytes(($objet | ConvertTo-Json -Depth 8 -Compress))) 'application/json; charset=utf-8' $code
+}
+function Read-Corps($ctx) {
+    $sr = New-Object IO.StreamReader($ctx.Request.InputStream, [Text.Encoding]::UTF8)
+    try { return ($sr.ReadToEnd() | ConvertFrom-Json) } finally { $sr.Dispose() }
+}
+
+function Invoke-Requete($ctx) {
+    $chemin = $ctx.Request.Url.AbsolutePath
+    $methode = $ctx.Request.HttpMethod
+    if ($chemin -eq '/' -and $methode -eq 'GET') {
+        Send-Octets $ctx ([IO.File]::ReadAllBytes($Page)) 'text/html; charset=utf-8'; return
+    }
+    # Seule la page ouverte par ce script (qui connaît le jeton) peut lire ou modifier les réglages
+    if ($ctx.Request.Headers['X-Jeton'] -ne $Jeton) { Send-Json $ctx @{ erreur = 'Accès refusé' } 403; return }
+    switch ("$methode $chemin") {
+        'GET /api/etat'        { Send-Json $ctx (Get-Etat) }
+        'POST /api/enregistrer' { Save-Reglages (Read-Corps $ctx); Send-Json $ctx @{ ok = $true } }
+        'POST /api/signature'  { Save-Signature (Read-Corps $ctx); Send-Json $ctx @{ ok = $true } }
+        'POST /api/zones'      { Start-ReglageZones; Send-Json $ctx @{ ok = $true } }
+        'GET /api/zones'       { Send-Json $ctx @{ zones = (Test-Path $FichierZones) } }
+        'POST /api/ping'       { Send-Json $ctx @{ ok = $true } }
+        default                { Send-Json $ctx @{ erreur = 'Introuvable' } 404 }
+    }
+}
+
+function Get-PortLibre {
+    $t = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
+    $t.Start(); $port = $t.LocalEndpoint.Port; $t.Stop()
+    return $port
+}
+
+$http = $null
+try {
+    $port = Get-PortLibre
+    $http = New-Object Net.HttpListener
+    $http.Prefixes.Add("http://localhost:$port/")
+    $http.Start()
+    Start-Process "http://localhost:$port/?t=$Jeton"
+    $dernier = Get-Date
+    while ($http.IsListening) {
+        $attente = $http.GetContextAsync()
+        while (-not $attente.AsyncWaitHandle.WaitOne(1000)) {
+            if (((Get-Date) - $dernier).TotalMinutes -gt 10) { return }
+        }
+        $ctx = $attente.Result
+        $dernier = Get-Date
+        try { Invoke-Requete $ctx }
+        catch { try { Send-Json $ctx @{ erreur = $_.Exception.Message } 500 } catch { } }
+    }
+} catch {
+    Show-Message ("L'assistant de réglage n'a pas pu démarrer :`n" + $_.Exception.Message) 'Courrier MT' 'Error'
+} finally {
+    if ($http) { $http.Close() }
+}

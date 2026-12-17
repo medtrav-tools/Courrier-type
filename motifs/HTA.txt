@@ -1,5 +1,5 @@
 Objet : Contrôle tensionnel
 
-Je reçois ce jour en {TYPE_VISITE} {CIVILITE} {NOM_PRENOM}, {AGE} ans, {POSTE} chez {EMPLOYEUR}. Je retrouve une pression artérielle à {TA1} mmHg après 5 minutes de repos, recontrôlée à {TA2} mmHg. {IL_ELLE} ne déclare pas de traitement antihypertenseur. {PHRASE_FRCV} {PHRASE_POSTE}
+{OUVERTURE} Je retrouve une pression artérielle à {TA1} mmHg après 5 minutes de repos, recontrôlée à {TA2} mmHg. {IL_ELLE} ne déclare pas de traitement antihypertenseur. {PHRASE_FRCV} {PHRASE_POSTE}
 
-Je te l'adresse pour confirmation diagnostique et prise en charge.{PHRASE_APTITUDE} Je {LE_LA} revois dans {DELAI}. Ton retour me serait très utile.
+{DEMANDE}{PHRASE_APTITUDE} {SUIVI} {REMERCIEMENT}
