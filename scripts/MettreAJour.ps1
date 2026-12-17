@@ -1,7 +1,7 @@
 ﻿# Mise à jour depuis GitHub : remplace le logiciel, ne touche jamais au dossier « local ».
 $ErrorActionPreference = 'Stop'
 $racine = Split-Path -Parent $PSScriptRoot
-$url = 'https://github.com/sagounet987/Courrier-type/archive/refs/heads/main.zip'
+$url = 'https://github.com/medtrav-tools/Courrier-type/archive/refs/heads/main.zip'
 $tmp = Join-Path $env:TEMP ('cmt_maj_' + [guid]::NewGuid().ToString('N'))
 try {
     $avant = ''
