@@ -95,7 +95,18 @@ function New-CourrierDocx([string]$modele, [string]$sortie, [hashtable]$c) {
     if ($c.fonction) { [void]$corps.Append((New-ParaXml (New-RunXml $c.fonction @{ couleur = $gris; taille = 10 }) @{ jc = 'right'; apres = 0 })) }
 
     if (Test-Path $sortie) { Remove-Item $sortie -Force }
-    $src = [IO.Compression.ZipFile]::OpenRead($modele)
+    # Le modèle est lu en mémoire, en laissant les autres programmes l'ouvrir (Word, synchronisation OneDrive…)
+    $octets = $null
+    for ($essai = 1; -not $octets; $essai++) {
+        try {
+            $fs = New-Object IO.FileStream($modele, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+            try { $ms = New-Object IO.MemoryStream; $fs.CopyTo($ms); $octets = $ms.ToArray() } finally { $fs.Dispose() }
+        } catch {
+            if ($essai -ge 5) { throw "Le papier à en-tête est bloqué par un autre programme : $modele" }
+            Start-Sleep -Milliseconds 400
+        }
+    }
+    $src = New-Object IO.Compression.ZipArchive((New-Object IO.MemoryStream(,$octets)), [IO.Compression.ZipArchiveMode]::Read)
     $dst = [IO.Compression.ZipFile]::Open($sortie, 'Create')
     try {
         $remplacements = @{}
