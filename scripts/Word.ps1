@@ -307,16 +307,16 @@ function New-BonExamensDocx([string]$modele, [string]$sortie, [hashtable]$b) {
         (New-LignePointillee ((New-RunXml 'Nom de l''employeur' $f) + (& $val $b.employeur)) 6050 @{ couleur = $bleu }) +
         (New-LignePointillee ((New-RunXml 'Poste de travail' $f) + (& $val $b.poste)) 6050 @{ couleur = $bleu })
     $sig = ''
-    foreach ($ch in @($b.cachet, $b.signature)) { $i = Add-Image $ch 34; if ($i) { $sig += $i + (New-RunXml '  ') } }
+    foreach ($ch in @($b.cachet, $b.signature)) { $i = Add-Image $ch 46; if ($i) { $sig += $i + (New-RunXml '  ') } }
     $cadre = (New-ParaXml (New-RunXml 'Cachet et signature du médecin prescripteur :' @{ i = $true; couleur = $bleu; taille = 10 }) @{ apres = 0 }) +
-        $(if ($sig) { New-ParaXml $sig @{ jc = 'center'; avant = 1; apres = 0 } } else { New-ParaXml '' @{ apres = 18 } }) +
+        $(if ($sig) { New-ParaXml $sig @{ jc = 'center'; avant = 6; apres = 2 } } else { New-ParaXml '' @{ apres = 40 } }) +
         (New-ParaXml (New-RunXml (@($b.nom_signature, $(if ($b.rpps) { "RPPS $($b.rpps)" })) -join '  •  ').Trim(' •') @{ b = $true; couleur = $bleu; taille = 8 }) @{ jc = 'center'; apres = 0 })
     $droite = (New-LignePointillee ((New-RunXml 'Date' $f) + (& $val $b.date)) 4200 @{ couleur = $bleu; avant = 4 }) +
-        (New-TableXml @(4300) @((New-CelluleXml $cadre 4300 @{ cadre = $bleu })) '' 80) + '<w:p/>'
+        (New-TableXml @(4300) @((New-CelluleXml $cadre 4300 @{ cadre = $bleu })) '' 80 1500) + '<w:p/>'
     [void]$x.Append((New-TableXml @(6300, 4366) @((New-CelluleXml $gauche 6300) + (New-CelluleXml $droite 4366)) '' 40))
 
     # Actes
-    [void]$x.Append((New-ParaXml (New-RunXml 'Nature acte(s) demandé(s) :' @{ b = $true; couleur = $bleu; taille = 11 }) @{ jc = 'center'; avant = 3; apres = 3 }))
+    [void]$x.Append((New-ParaXml (New-RunXml 'Nature acte(s) demandé(s) :' @{ b = $true; couleur = $bleu; taille = 11 }) @{ jc = 'center'; avant = 7; apres = 4 }))
     $connus = @{}; foreach ($col in $GrilleBon) { foreach ($c in $col) { if ($c -and $c.nom) { $connus[$c.nom] = $true } } }
     $autres = @(([string]$b.autres -split "`r?`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     # Une case cochée absente du bon papier (liste personnelle) va dans « Autres »
@@ -333,7 +333,7 @@ function New-BonExamensDocx([string]$modele, [string]$sortie, [hashtable]$b) {
             $e = $GrilleBon[$c][$r]; $w = $largeurs[$c]
             if (-not $e) { $ligne += New-CelluleXml '' $w @{ suite = $true }; continue }
             if ($e.lignes) {
-                $p = if ($autres.Count) { ($autres | ForEach-Object { New-ParaXml (New-RunXml $_ @{ b = $true; couleur = '1A1A1A'; taille = 9 }) $pc }) -join '' } else { New-LignePointillee '' ($w - 120) @{ couleur = $bleu; avant = 0 } }
+                $p = if ($autres.Count) { ($autres | ForEach-Object { New-LignePointillee (New-RunXml "$_ " @{ b = $true; couleur = '1A1A1A'; taille = 9 }) ($w - 120) @{ couleur = $bleu; avant = 0 } }) -join '' } else { New-LignePointillee '' ($w - 120) @{ couleur = $bleu; avant = 0 } }
                 $ligne += New-CelluleXml $p $w @{ vcentre = $true }; continue
             }
             if ($e.autres) { $ligne += New-CelluleXml (New-ParaXml ((New-RunXml 'Autres' @{ couleur = $bleu; taille = 9 }) + (& $case ($autres.Count -gt 0))) $pc) $w @{ vcentre = $true }; continue }
@@ -346,7 +346,7 @@ function New-BonExamensDocx([string]$modele, [string]$sortie, [hashtable]$b) {
         }
         $lignes += $ligne
     }
-    [void]$x.Append((New-TableXml $largeurs $lignes "cadre:$bleu" 55 500))
+    [void]$x.Append((New-TableXml $largeurs $lignes "cadre:$bleu" 55 530))
 
     # Mentions
     [void]$x.Append((New-ParaXml (New-RunXml 'Ne seront remboursés que les actes notifiés. Tout examen complémentaire supplémentaire désiré par le spécialiste consulté, devra faire l''accord écrit du médecin du travail (un second bon sera nécessaire).' @{ i = $true; couleur = $bleu; taille = 8.5 }) @{ jc = 'both'; avant = 4; apres = 3 }))

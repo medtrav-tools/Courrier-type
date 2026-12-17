@@ -8,3 +8,4 @@ medecins/*
 *.docx
 *.pdf
 !modeles/*.dotx
+!modeles/*.jpg
