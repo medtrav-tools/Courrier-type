@@ -288,7 +288,7 @@ function New-BonExamensDocx([string]$modele, [string]$sortie, [hashtable]$b) {
     $coches = @{}; foreach ($g in @($b.groupes)) { foreach ($it in @($g.items)) { if ($it.coche) { $coches[$it.nom] = $true } } }
 
     # En-tête : logo | titre et coordonnées | BON N°
-    $logo = Add-Image $b.logo 62
+    $logo = Add-Image $b.logo 76
     $centre = (New-ParaXml (New-RunXml 'EXAMENS COMPLÉMENTAIRES PRESCRITS' @{ b = $true; couleur = $bleu; taille = 13 }) @{ jc = 'center'; apres = 1 }) +
         (New-ParaXml ('<w:r><w:rPr><w:b/><w:i/><w:u w:val="single"/><w:color w:val="' + $bleu + '"/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">Service Interentreprises de Santé au Travail :</w:t></w:r>') @{ jc = 'center'; apres = 1 }) +
         (New-ParaXml (New-RunXml 'BP 972 – 98713 PAPEETE – Tél. 50 19 99 – Fax 45 63 64' @{ b = $true; couleur = $bleu; taille = 8.5 }) @{ jc = 'center'; apres = 0 }) +
