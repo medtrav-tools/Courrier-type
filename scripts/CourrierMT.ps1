@@ -132,6 +132,8 @@ $lblId.Location = New-Object System.Drawing.Point 20, $script:y; $f.Controls.Add
 $lnkId = New-Object System.Windows.Forms.LinkLabel; $lnkId.Text = 'Corriger'; $lnkId.AutoSize = $true
 $lnkId.Location = New-Object System.Drawing.Point 545, $script:y; $f.Controls.Add($lnkId)
 $script:y += 24
+# Poste : souvent mal lu, donc toujours visible et modifiable
+$tbPoste = Add-Champ 'Poste (vérifiez)' $lu.poste
 $pnlId = New-Object System.Windows.Forms.Panel; $pnlId.Location = New-Object System.Drawing.Point 0, $script:y; $pnlId.Width = 620
 $f.Controls.Add($pnlId)
 $nbApresId = $f.Controls.Count
@@ -149,23 +151,21 @@ $pnlId.Controls.Add($tbAge); $script:y += 28
 $tbNom      = Add-Champ 'Nom Prénom' $nomPrenom
 $tbNaiss    = Add-Champ 'Nom de naissance' $lu.nom_naissance $false
 $tbEmp      = Add-Champ 'Employeur' $lu.employeur
-$tbPoste    = Add-Champ 'Poste' $lu.poste
 $tbVisite   = Add-Champ 'Type de visite' $typeVisite
 $hauteurId = $script:y + 4
 $script:cible = $f; $script:y = $pnlId.Top
 # Ouvert d'office si un champ utile n'a pas été lu
-$idComplet = $civ -and $nomPrenom -and $age -and $lu.employeur.Trim() -and $lu.poste.Trim() -and $typeVisite
+$idComplet = $civ -and $nomPrenom -and $age -and $lu.employeur.Trim() -and $typeVisite
 if ($idComplet) { $pnlId.Height = 0; $pnlId.Visible = $false } else { $pnlId.Height = $hauteurId; $script:y += $hauteurId }
 function Update-ResumeId {
     $t = (@([string]$cbCiv.SelectedItem, $tbNom.Text.Trim()) | Where-Object { $_ }) -join ' '
     if ($tbAge.Text.Trim()) { $t += ", $($tbAge.Text.Trim()) ans" }
-    $pe = (@($tbPoste.Text.Trim(), $tbEmp.Text.Trim()) | Where-Object { $_ }) -join ', '
-    if ($pe) { $t += " — $pe" }
+    if ($tbEmp.Text.Trim()) { $t += " — $($tbEmp.Text.Trim())" }
     if ($tbVisite.Text.Trim()) { $t += " — $($tbVisite.Text.Trim())" }
     $lblId.Text = $(if ($t.Trim()) { $t } else { '(rien de lu à l''écran : complétez)' })
     $lblId.ForeColor = $(if ($cbCiv.SelectedItem -and $tbNom.Text.Trim() -and $tbAge.Text.Trim()) { [System.Drawing.SystemColors]::ControlText } else { [System.Drawing.Color]::FromArgb(255, 170, 90, 0) })
 }
-foreach ($c in @($tbNom, $tbAge, $tbEmp, $tbPoste, $tbVisite)) { $c.Add_TextChanged({ Update-ResumeId }) }
+foreach ($c in @($tbNom, $tbAge, $tbEmp, $tbVisite)) { $c.Add_TextChanged({ Update-ResumeId }) }
 $cbCiv.Add_SelectedIndexChanged({ Update-ResumeId })
 Update-ResumeId
 $lnkId.Text = $(if ($pnlId.Visible) { 'Replier' } else { 'Corriger' })
