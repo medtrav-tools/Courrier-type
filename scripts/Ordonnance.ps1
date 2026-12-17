@@ -5,25 +5,6 @@
 . (Join-Path $PSScriptRoot 'commun.ps1')
 . (Join-Path $PSScriptRoot 'Word.ps1')
 
-# ---8<---
-# Liste des examens : « # Groupe » puis une ligne par examen (donnees\examens.txt, ou local\examens.txt s'il existe)
-function Read-ListeExamens([string]$fichier) {
-    $gs = New-Object System.Collections.ArrayList; $g = $null
-    foreach ($l in (Get-Content $fichier -Encoding UTF8)) {
-        $l = $l.Trim()
-        if (-not $l -or $l.StartsWith('//')) { continue }
-        if ($l -match '^#\s*(.*)$') {
-            # Les commentaires d'en-tête du fichier (phrases longues) ne sont pas des groupes
-            $t = $Matches[1].Trim()
-            if ($t.Length -gt 40 -or $t -match '[.;:]\s*$|«') { continue }
-            $g = [pscustomobject]@{ titre = $t; items = (New-Object System.Collections.ArrayList) }; [void]$gs.Add($g); continue
-        }
-        if (-not $g) { $g = [pscustomobject]@{ titre = 'Examens'; items = (New-Object System.Collections.ArrayList) }; [void]$gs.Add($g) }
-        [void]$g.items.Add($l)
-    }
-    return @($gs | Where-Object { $_.items.Count })
-}
-# ---8<---
 
 function Remove-Accents([string]$s) {
     $n = $s.Normalize([Text.NormalizationForm]::FormD)
@@ -37,8 +18,6 @@ function Format-Poste([string]$poste, [string]$civ) {
     return $p
 }
 
-$FichierExamens = if (Test-Path (Join-Path $DossierLocal 'examens.txt')) { Join-Path $DossierLocal 'examens.txt' } else { Join-Path $DossierDonnees 'examens.txt' }
-$FichierBon = Join-Path $DossierLocal 'bon_examens.json'
 
 # ---------------- Lecture de l'écran ----------------
 $actif = Get-FenetreActive
@@ -77,8 +56,7 @@ $naiss = $lu.nom_naissance.Trim()
 if ($naiss -and $nom -and (($nom -split '\s+')[0] -eq $naiss)) { $naiss = '' }
 
 # Numéro de bon : le dernier saisi + 1 (modifiable)
-$numero = ''
-if (Test-Path $FichierBon) { try { $d = Read-Json $FichierBon; if ("$($d.dernier)" -match '^\d+$') { $numero = [string]([int64]$d.dernier + 1) } } catch { } }
+$numero = Get-NumeroBon
 
 $groupes = @(Read-ListeExamens $FichierExamens)
 
@@ -180,38 +158,12 @@ for ($i = 0; $i -lt $groupes.Count; $i++) {
     for ($j = 0; $j -lt $groupes[$i].items.Count; $j++) { $items += @{ nom = $groupes[$i].items[$j]; coche = $cases[$i][$j].Checked } }
     $gs += @{ titre = $groupes[$i].titre; items = $items }
 }
-$numero = $tbNum.Text.Trim()
-if ($numero -match '^\d+$') { try { Save-Json $FichierBon @{ dernier = $numero } } catch { } }
-
 try {
-    $dossier = if (Get-Champ 'dossier_bons') { [Environment]::ExpandEnvironmentVariables((Get-Champ 'dossier_bons')) } else { Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Bons d''examens' }
-    if (-not (Test-Path $dossier)) { New-Item -ItemType Directory -Path $dossier | Out-Null }
-    $morceaux = $tbNom.Text.Trim() -split '\s+'
-    $prenom = if ($morceaux.Count -gt 1) { $morceaux[1] } else { '' }
-    $nomFichier = ("{0}_{1}_{2}_bon-examens" -f (Get-Date).ToString('yyyy-MM-dd'), $morceaux[0], $prenom) -replace '[\\/:*?"<>|]', '' -replace '\s+', '-' -replace '_+', '_'
-    $chemin = Join-Path $dossier "$nomFichier.docx"; $n = 2
-    while (Test-Path $chemin) { $chemin = Join-Path $dossier "$($nomFichier)_$n.docx"; $n++ }
-
-    $png = if (Get-Champ 'signature') { Join-Path $DossierMedecins (Get-Champ 'signature') } else { '' }
-    $cachet = if (Get-Champ 'cachet') { Join-Path $DossierMedecins (Get-Champ 'cachet') } else { '' }
-    $fonction = Get-Champ 'fonction'; if (-not $fonction) { $fonction = 'Médecin du travail' }
-    New-BonExamensDocx $Modele $chemin @{
-        numero = $numero; date = $tbDate.Text.Trim(); nom = $tbNom.Text.Trim(); naissance = $tbNaiss.Text.Trim(); ne_le = $tbNeLe.Text.Trim()
+    $chemin = Save-BonExamens $med @{
+        numero = $tbNum.Text.Trim(); date = $tbDate.Text.Trim(); nom = $tbNom.Text.Trim(); naissance = $tbNaiss.Text.Trim(); ne_le = $tbNeLe.Text.Trim()
         employeur = $tbEmp.Text.Trim(); poste = $tbPoste.Text.Trim(); groupes = $gs; autres = $tbAutres.Text
-        signature = $png; cachet = $cachet; nom_signature = (Get-Champ 'nom_signature'); fonction = $fonction; rpps = (Get-Champ 'rpps')
     }
 } catch {
     Show-Message ("Le bon n'a pas pu être créé :`n" + $_.Exception.Message) 'Bon d''examens' 'Error'; exit
 }
-
-# Ouverture dans Word pour relecture et impression, et copie PDF à côté (à envoyer par mail)
-try {
-    try { $word = [Runtime.InteropServices.Marshal]::GetActiveObject('Word.Application') } catch { $word = New-Object -ComObject Word.Application }
-    $word.Visible = $true
-    $doc = $word.Documents.Open($chemin)
-    try { $doc.ExportAsFixedFormat(([IO.Path]::ChangeExtension($chemin, '.pdf')), 17) } catch { }
-    $doc.Activate()
-    $word.Activate()
-} catch {
-    Start-Process $chemin
-}
+Open-Word $chemin -Pdf

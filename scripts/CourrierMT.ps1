@@ -46,7 +46,7 @@ if (-not $fen) { Show-Message "Fenêtre « $TitreFenetre » introuvable. Ouvrez 
 $lu = @{}
 try {
     $cap = Get-CaptureFenetre $fen.Handle
-    $lu = Read-ZonesParallele $cap.Image $zones @('type_rdv','nom_prenom','nom_naissance','sexe','age','employeur','poste','ta_max','ta_min','imc')
+    $lu = Read-ZonesParallele $cap.Image $zones @('type_rdv','nom_prenom','nom_naissance','sexe','age','date_naissance','employeur','poste','ta_max','ta_min','imc')
 } catch {
     Show-Message ("Lecture de l'écran impossible :`n" + $_.Exception.Message) 'Courrier MT' 'Error'; exit
 } finally { if ($cap) { $cap.Image.Dispose() } }
@@ -347,7 +347,54 @@ $l = New-Object System.Windows.Forms.Label; $l.Text = 'Revu(e) dans'; $l.Locatio
 $cbDelai = New-Object System.Windows.Forms.ComboBox
 [void]$cbDelai.Items.AddRange(@('Non', '1 mois', '3 mois', '6 mois', '1 an')); $cbDelai.Text = 'Non'
 $cbDelai.Location = New-Object System.Drawing.Point 175, $script:y; $cbDelai.Width = 120
-$f.Controls.Add($cbDelai); $script:y += 40
+$f.Controls.Add($cbDelai); $script:y += 34
+
+# ---- Bon d'examens complémentaires : rubrique fermée, elle s'ouvre si on coche « Oui » ----
+$script:y += 6; Add-Titre 'Bon d''examens complémentaires'
+$chkBon = New-Object System.Windows.Forms.CheckBox
+$chkBon.Text = 'Oui, faire aussi un bon d''examens (il s''ouvre dans un 2e Word)'; $chkBon.AutoSize = $true
+$chkBon.Location = New-Object System.Drawing.Point 20, $script:y; $f.Controls.Add($chkBon); $script:y += 28
+$zoneBon = New-Object System.Windows.Forms.Panel
+$zoneBon.Location = New-Object System.Drawing.Point 0, $script:y; $zoneBon.Width = 620; $zoneBon.Height = 0; $zoneBon.Visible = $false
+$f.Controls.Add($zoneBon)
+$script:cible = $zoneBon; $script:y = 0
+$neLe = ''
+$dn = ([string]$lu.date_naissance -replace '[Oo]', '0' -replace '[lI|]', '1')
+if ($dn -match '(\d{2})\s*[/.\-]\s*(\d{2})\s*[/.\-]\s*(\d{4})') { $neLe = "$($Matches[1])/$($Matches[2])/$($Matches[3])" }
+$tbNeLe = Add-Champ 'Né(e) le' $neLe $true 110
+$tbNumBon = Add-Champ 'Bon n°' (Get-NumeroBon) $false 110
+$l = New-Object System.Windows.Forms.Label; $l.Text = '(le dernier numéro + 1 est proposé)'; $l.ForeColor = [System.Drawing.Color]::Gray; $l.AutoSize = $true
+$l.Location = New-Object System.Drawing.Point 295, ($script:y - 25); $zoneBon.Controls.Add($l)
+$groupesBon = @()
+try { $groupesBon = @(Read-ListeExamens $FichierExamens) } catch { }
+$casesBon = @()   # pour chaque groupe : les cases, dans l'ordre des examens
+foreach ($g in $groupesBon) {
+    $l = New-Object System.Windows.Forms.Label; $l.Text = $g.titre; $l.AutoSize = $true
+    $l.Font = New-Object System.Drawing.Font 'Segoe UI', 9, ([System.Drawing.FontStyle]::Bold)
+    $l.Location = New-Object System.Drawing.Point 20, ($script:y + 2); $zoneBon.Controls.Add($l); $script:y += 24
+    $liste = @(); $col = 0
+    foreach ($e in $g.items) {
+        $c = New-Object System.Windows.Forms.CheckBox
+        $c.Text = $e; $c.AutoSize = $true
+        $large = if ($c.PreferredSize.Width -gt 195) { 2 } else { 1 }
+        if ($col + $large -gt 3) { $col = 0; $script:y += 24 }
+        $c.Location = New-Object System.Drawing.Point (30 + 200 * $col), $script:y
+        $zoneBon.Controls.Add($c); $liste += $c
+        $col += $large; if ($col -ge 3) { $col = 0; $script:y += 24 }
+    }
+    if ($col -ne 0) { $script:y += 24 }
+    $casesBon += , $liste
+}
+$l = New-Object System.Windows.Forms.Label; $l.Text = 'Autres (un examen par ligne, écrivez ce que vous voulez)'; $l.AutoSize = $true
+$l.Font = New-Object System.Drawing.Font 'Segoe UI', 9, ([System.Drawing.FontStyle]::Bold)
+$l.Location = New-Object System.Drawing.Point 20, ($script:y + 4); $zoneBon.Controls.Add($l); $script:y += 26
+$tbAutresBon = New-Object System.Windows.Forms.TextBox
+$tbAutresBon.Multiline = $true; $tbAutresBon.AcceptsReturn = $true; $tbAutresBon.ScrollBars = 'Vertical'
+$tbAutresBon.Location = New-Object System.Drawing.Point 20, $script:y; $tbAutresBon.Size = New-Object System.Drawing.Size 595, 60
+$zoneBon.Controls.Add($tbAutresBon); $script:y += 66
+$hauteurBon = $script:y
+$script:cible = $f; $script:y = $zoneBon.Bottom + 12
+$nbAvantBoutons = $f.Controls.Count
 
 $btnOk = New-Object System.Windows.Forms.Button; $btnOk.Text = 'Créer le courrier'; $btnOk.Size = New-Object System.Drawing.Size 160, 34
 $btnOk.Location = New-Object System.Drawing.Point 290, $script:y
@@ -361,6 +408,17 @@ $f.Controls.Add($btnOk); $f.Controls.Add($btnAnn)
 $f.AcceptButton = $btnOk; $f.CancelButton = $btnAnn
 # Tout ce qui est sous la partie du motif descend ou remonte quand on change de motif
 $script:apres = @(for ($i = $nbAvant; $i -lt $f.Controls.Count; $i++) { $f.Controls[$i] })
+# Les boutons descendent quand la rubrique « Bon d'examens » s'ouvre
+$apresBon = @(for ($i = $nbAvantBoutons; $i -lt $f.Controls.Count; $i++) { $f.Controls[$i] })
+$chkBon.Add_CheckedChanged({
+    $f.SuspendLayout()
+    $h = if ($chkBon.Checked) { $hauteurBon } else { 0 }
+    $delta = $h - $zoneBon.Height
+    $zoneBon.Height = $h; $zoneBon.Visible = $chkBon.Checked
+    foreach ($c in $apresBon) { $c.Top += $delta }
+    $f.ResumeLayout()
+    if ($chkBon.Checked) { $f.ScrollControlIntoView($zoneBon) }
+})
 $cbMotif.Add_SelectedIndexChanged({ $f.SuspendLayout(); Update-Zone; $f.ResumeLayout() })
 # Retour dans la fenêtre après « Modifier ces cases » : si le courrier affiché a changé, ses cases sont reconstruites
 $f.Add_Activated({
@@ -377,6 +435,10 @@ $btnOk.Add_Click({
     if (-not $cbCiv.SelectedItem) { $manque += 'civilité' }
     if (-not $tbNom.Text.Trim()) { $manque += 'nom' }
     if (-not $tbAge.Text.Trim()) { $manque += 'âge' }
+    if ($chkBon.Checked) {
+        $nb = 0; foreach ($liste in $casesBon) { foreach ($c in $liste) { if ($c.Checked) { $nb++ } } }
+        if (-not $nb -and -not $tbAutresBon.Text.Trim()) { $manque += 'au moins un examen sur le bon (ou décochez « Oui »)' }
+    }
     if ($manque.Count) { [void][System.Windows.Forms.MessageBox]::Show("À compléter : " + ($manque -join ', '), 'Courrier MT'); return }
     $f.DialogResult = 'OK'; $f.Close()
 })
@@ -503,13 +565,25 @@ try {
     Show-Message ("Le courrier n'a pas pu être créé :`n" + $_.Exception.Message) 'Courrier MT' 'Error'; exit
 }
 
-# Ouverture dans Word pour relecture (le fichier est déjà enregistré)
-try {
-    try { $word = [Runtime.InteropServices.Marshal]::GetActiveObject('Word.Application') } catch { $word = New-Object -ComObject Word.Application }
-    $word.Visible = $true
-    $doc = $word.Documents.Open($chemin)
-    $doc.Activate()
-    $word.Activate()
-} catch {
-    Start-Process $chemin
+# Bon d'examens (rubrique cochée « Oui ») : 2e document
+$cheminBon = ''
+if ($chkBon.Checked) {
+    $gs = @()
+    for ($i = 0; $i -lt $groupesBon.Count; $i++) {
+        $items = @()
+        for ($j = 0; $j -lt $groupesBon[$i].items.Count; $j++) { $items += @{ nom = $groupesBon[$i].items[$j]; coche = $casesBon[$i][$j].Checked } }
+        $gs += @{ titre = $groupesBon[$i].titre; items = $items }
+    }
+    try {
+        $cheminBon = Save-BonExamens $med @{
+            numero = $tbNumBon.Text.Trim(); date = $auj.ToString('dd/MM/yyyy'); nom = $nom; naissance = $(if ($naiss -and $naiss -ne $nomFamille) { $naiss } else { '' })
+            ne_le = $tbNeLe.Text.Trim(); employeur = $emp; poste = $posteMaj; groupes = $gs; autres = $tbAutresBon.Text
+        }
+    } catch {
+        Show-Message ("Le courrier est créé, mais pas le bon d'examens :`n" + $_.Exception.Message) 'Courrier MT' 'Warning'
+    }
 }
+
+# Ouverture dans Word pour relecture (les fichiers sont déjà enregistrés) : le bon, puis le courrier devant
+if ($cheminBon) { Open-Word $cheminBon -Pdf }
+Open-Word $chemin

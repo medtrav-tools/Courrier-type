@@ -519,3 +519,29 @@ function Format-Groupe($g, [object[]]$reponses) {
     if ($g.titre) { return "$($g.titre) : $texte." }
     return "$(ConvertTo-Majuscule $texte)."
 }
+
+# ---------- Bon d'examens complémentaires (Ctrl+Alt+O, et rubrique « Bon d'examens » de Ctrl+Alt+M) ----------
+$FichierExamens = if (Test-Path (Join-Path $DossierLocal 'examens.txt')) { Join-Path $DossierLocal 'examens.txt' } else { Join-Path $DossierDonnees 'examens.txt' }
+$FichierBon = Join-Path $DossierLocal 'bon_examens.json'
+# Liste des examens : « # Groupe » puis une ligne par examen (donnees\examens.txt, ou local\examens.txt s'il existe)
+function Read-ListeExamens([string]$fichier) {
+    $gs = New-Object System.Collections.ArrayList; $g = $null
+    foreach ($l in (Get-Content $fichier -Encoding UTF8)) {
+        $l = $l.Trim()
+        if (-not $l -or $l.StartsWith('//')) { continue }
+        if ($l -match '^#\s*(.*)$') {
+            # Les commentaires d'en-tête du fichier (phrases longues) ne sont pas des groupes
+            $t = $Matches[1].Trim()
+            if ($t.Length -gt 40 -or $t -match '[.;:]\s*$|«') { continue }
+            $g = [pscustomobject]@{ titre = $t; items = (New-Object System.Collections.ArrayList) }; [void]$gs.Add($g); continue
+        }
+        if (-not $g) { $g = [pscustomobject]@{ titre = 'Examens'; items = (New-Object System.Collections.ArrayList) }; [void]$gs.Add($g) }
+        [void]$g.items.Add($l)
+    }
+    return @($gs | Where-Object { $_.items.Count })
+}
+# Numéro proposé : le dernier saisi + 1 (vide s'il n'y en a jamais eu)
+function Get-NumeroBon {
+    if (Test-Path $FichierBon) { try { $d = Read-Json $FichierBon; if ("$($d.dernier)" -match '^\d+$') { return [string]([int64]$d.dernier + 1) } } catch { } }
+    return ''
+}

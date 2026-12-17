@@ -288,3 +288,37 @@ function New-BonExamensDocx([string]$modele, [string]$sortie, [hashtable]$b) {
 
     Write-DocxModele $modele $sortie $x.ToString() $images @{ 'word/footer2.xml' = @(, @('Confidentiel — Courrier médical', 'Examens complémentaires prescrits')) }
 }
+
+# Crée le bon (dossier « Documents\Bons d'examens », ou dossier_bons du profil) et retient son numéro.
+# $b : comme New-BonExamensDocx, sans les champs du médecin (signature, cachet, nom, fonction, RPPS), lus dans $med.
+function Save-BonExamens($med, [hashtable]$b) {
+    function Get-ChampMed([string]$n) { if (Test-Propriete $med $n) { return [string]$med.$n } return '' }
+    if ("$($b.numero)" -match '^\d+$') { try { Save-Json $FichierBon @{ dernier = $b.numero } } catch { } }
+    $dossier = if (Get-ChampMed 'dossier_bons') { [Environment]::ExpandEnvironmentVariables((Get-ChampMed 'dossier_bons')) } else { Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Bons d''examens' }
+    if (-not (Test-Path $dossier)) { New-Item -ItemType Directory -Path $dossier | Out-Null }
+    $morceaux = ([string]$b.nom).Trim() -split '\s+'
+    $prenom = if ($morceaux.Count -gt 1) { $morceaux[1] } else { '' }
+    $nomFichier = ("{0}_{1}_{2}_bon-examens" -f (Get-Date).ToString('yyyy-MM-dd'), $morceaux[0], $prenom) -replace '[\\/:*?"<>|]', '' -replace '\s+', '-' -replace '_+', '_'
+    $chemin = Join-Path $dossier "$nomFichier.docx"; $n = 2
+    while (Test-Path $chemin) { $chemin = Join-Path $dossier "$($nomFichier)_$n.docx"; $n++ }
+    $b.signature = if (Get-ChampMed 'signature') { Join-Path $DossierMedecins (Get-ChampMed 'signature') } else { '' }
+    $b.cachet = if (Get-ChampMed 'cachet') { Join-Path $DossierMedecins (Get-ChampMed 'cachet') } else { '' }
+    $b.fonction = Get-ChampMed 'fonction'; if (-not $b.fonction) { $b.fonction = 'Médecin du travail' }
+    $b.nom_signature = Get-ChampMed 'nom_signature'; $b.rpps = Get-ChampMed 'rpps'
+    New-BonExamensDocx $Modele $chemin $b
+    return $chemin
+}
+
+# Ouvre un document dans Word (celui qui est déjà lancé, sinon un nouveau) ; -Pdf : copie PDF enregistrée à côté
+function Open-Word([string]$chemin, [switch]$Pdf) {
+    try {
+        try { $word = [Runtime.InteropServices.Marshal]::GetActiveObject('Word.Application') } catch { $word = New-Object -ComObject Word.Application }
+        $word.Visible = $true
+        $doc = $word.Documents.Open($chemin)
+        if ($Pdf) { try { $doc.ExportAsFixedFormat(([IO.Path]::ChangeExtension($chemin, '.pdf')), 17) } catch { } }
+        $doc.Activate()
+        $word.Activate()
+    } catch {
+        Start-Process $chemin
+    }
+}

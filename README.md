@@ -74,6 +74,8 @@ Dans le fichier `.txt`, la liste suit la ligne `--- Recueil ---`, après le text
 
 Remplace le bon papier « Examens complémentaires prescrits » : la fenêtre reprend l'identité lue à l'écran, toutes les cases du bon (explorations fonctionnelles, imagerie, biologie) et un champ **Autres** où l'on écrit ce qu'on veut, un examen par ligne. Le bon est créé sur le papier à en-tête du service (logo SISTRA), avec cachet et signature, puis ouvert dans Word ; une copie PDF est enregistrée à côté (dossier `Documents\Bons d'examens`).
 
+Le bon se fait aussi **depuis Ctrl+Alt+M** : rubrique **Bon d'examens complémentaires**, en bas de la fenêtre. Fermée par défaut, elle s'ouvre quand on coche **Oui** (mêmes cases, même champ Autres). En validant, deux documents s'ouvrent dans Word : le courrier et le bon.
+
 - **Bon n°** : facultatif ; le dernier numéro saisi + 1 est proposé (mémorisé dans `local\bon_examens.json`).
 - **Né(e) le** : lu à l'écran si la zone « Date de naissance » est réglée (Réglage des zones), sinon à taper.
 - **Liste des examens** : `donnees\examens.txt` (un examen par ligne, `# Titre` pour un groupe). Une version personnelle dans `local\examens.txt` la remplace sur le poste.
