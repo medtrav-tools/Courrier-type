@@ -143,7 +143,14 @@ if ($cbMotif.Items.Count -gt 0) { $cbMotif.SelectedIndex = 0 }
 $cbMotif.Location = New-Object System.Drawing.Point 175, $script:y; $cbMotif.Width = 200
 $f.Controls.Add($cbMotif); $script:y += 28
 $tbTa1 = Add-Champ 'TA 1re mesure' $ta1 $true 100
-$tbTa2 = Add-Champ 'TA recontrôlée' '' $true 100
+# TA recontrôlée : décochée par défaut ; cochée, la phrase « recontrôlée à … mmHg » est ajoutée
+$chkTa2 = New-Object System.Windows.Forms.CheckBox
+$chkTa2.Text = 'TA recontrôlée'; $chkTa2.AutoSize = $true; $chkTa2.Checked = $false
+$chkTa2.Location = New-Object System.Drawing.Point 20, ($script:y + 2)
+$tbTa2 = New-Object System.Windows.Forms.TextBox
+$tbTa2.Location = New-Object System.Drawing.Point 175, $script:y; $tbTa2.Width = 100; $tbTa2.Enabled = $false
+$chkTa2.Add_CheckedChanged({ $tbTa2.Enabled = $chkTa2.Checked; if ($chkTa2.Checked) { $tbTa2.Focus() } })
+$f.Controls.Add($chkTa2); $f.Controls.Add($tbTa2); $script:y += 28
 
 $script:y += 6; Add-Titre 'Facteurs de risque cardiovasculaire'
 $frcv = @('Tabagisme actif', 'Surpoids', 'Obésité', 'Dyslipidémie connue', 'Diabète connu', 'Antécédents familiaux CV', 'Sédentarité')
@@ -188,8 +195,9 @@ $cbMetier.Add_SelectedIndexChanged({
     $clExpo.Items.Clear()
     $m = $base | Where-Object { $_.metier -eq $cbMetier.SelectedItem } | Select-Object -First 1
     if ($m) {
-        foreach ($e in ($m.expositions -split '\|')) { [void]$clExpo.Items.Add($e, $true) }
-        if ($m.poste_securite) { $chkSecu.Checked = $true; $cbSecu.Text = $m.poste_securite } else { $chkSecu.Checked = $false; $cbSecu.Text = '' }
+        # Proposées mais décochées : on coche seulement ce qu'on veut citer
+        foreach ($e in ($m.expositions -split '\|')) { [void]$clExpo.Items.Add($e, $false) }
+        $chkSecu.Checked = $false; $cbSecu.Text = $(if ($m.poste_securite) { $m.poste_securite } else { '' })
     }
 })
 if ($meilleur) { $cbMetier.SelectedItem = $meilleur.metier } else { $cbMetier.SelectedIndex = 0 }
@@ -203,7 +211,7 @@ $script:y += 26
 $tbRestr = Add-Champ 'Restriction' '' $false
 $l = New-Object System.Windows.Forms.Label; $l.Text = 'Revu(e) dans'; $l.Location = New-Object System.Drawing.Point 20, ($script:y + 3); $l.AutoSize = $true; $f.Controls.Add($l)
 $cbDelai = New-Object System.Windows.Forms.ComboBox
-[void]$cbDelai.Items.AddRange(@('1 mois', '3 mois', '6 mois', '1 an')); $cbDelai.Text = '1 mois'
+[void]$cbDelai.Items.AddRange(@('Non', '1 mois', '3 mois', '6 mois', '1 an')); $cbDelai.Text = 'Non'
 $cbDelai.Location = New-Object System.Drawing.Point 175, $script:y; $cbDelai.Width = 120
 $f.Controls.Add($cbDelai); $script:y += 40
 
@@ -225,7 +233,7 @@ $btnOk.Add_Click({
     if ($manque.Count) { [void][System.Windows.Forms.MessageBox]::Show("À compléter : " + ($manque -join ', '), 'Courrier MT'); return }
     $f.DialogResult = 'OK'; $f.Close()
 })
-$f.Add_Shown({ $f.Activate(); $tbTa2.Focus() })
+$f.Add_Shown({ $f.Activate(); $tbTa1.Focus() })
 
 if ($f.ShowDialog() -ne 'OK') { exit }
 
@@ -257,6 +265,7 @@ if ($rbRestr.Checked) {
 $valeurs = @{
     '{TYPE_VISITE}' = $tbVisite.Text.Trim(); '{CIVILITE}' = $civ; '{NOM_PRENOM}' = $nom; '{AGE}' = $tbAge.Text.Trim()
     '{POSTE}' = $poste; '{EMPLOYEUR}' = $emp; '{TA1}' = $tbTa1.Text.Trim(); '{TA2}' = $tbTa2.Text.Trim()
+    '{PHRASE_TA2}' = $(if ($chkTa2.Checked -and $tbTa2.Text.Trim()) { ", recontrôlée à $($tbTa2.Text.Trim()) mmHg" } else { '' })
     '{IL_ELLE}' = $(if ($fem) { 'Elle' } else { 'Il' }); '{LE_LA}' = $(if ($fem) { 'la' } else { 'le' }); '{E}' = $e
     '{PHRASE_FRCV}' = $phraseFrcv; '{PHRASE_POSTE}' = $phrasePoste; '{PHRASE_APTITUDE}' = $phraseAptitude; '{DELAI}' = $cbDelai.Text.Trim()
 }
@@ -270,6 +279,9 @@ $champsStyle = @{ civ = $civ; nom = $nom; age = $tbAge.Text.Trim(); poste = $pos
 foreach ($cle in @('ouverture', 'demande', 'suivi', 'remerciement')) {
     $valeurs['{' + $cle.ToUpper() + '}'] = Format-Style (Get-TexteBloc $blocsStyle $style $cle) $champsStyle $tu $fem
 }
+# « Revu(e) dans : Non » : pas de phrase de suivi
+$delaiTexte = $cbDelai.Text.Trim()
+if (-not $delaiTexte -or $delaiTexte -match '^(?i)non$') { $valeurs['{SUIVI}'] = '' }
 $appel = Format-Style (Get-TexteBloc $blocsStyle $style 'appel') $champsStyle $tu $fem $false
 $formule = Format-Style (Get-TexteBloc $blocsStyle $style 'formule') $champsStyle $tu $fem $false
 

@@ -1,5 +1,5 @@
 Objet : Contrôle tensionnel
 
-{OUVERTURE} Je retrouve une pression artérielle à {TA1} mmHg après 5 minutes de repos, recontrôlée à {TA2} mmHg. {IL_ELLE} ne déclare pas de traitement antihypertenseur. {PHRASE_FRCV} {PHRASE_POSTE}
+{OUVERTURE} Je retrouve une pression artérielle à {TA1} mmHg après 5 minutes de repos{PHRASE_TA2}. {IL_ELLE} ne déclare pas de traitement antihypertenseur. {PHRASE_FRCV} {PHRASE_POSTE}
 
 {DEMANDE}{PHRASE_APTITUDE} {SUIVI} {REMERCIEMENT}
