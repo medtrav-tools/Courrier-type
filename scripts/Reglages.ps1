@@ -212,6 +212,7 @@ function Invoke-Requete($ctx) {
         'POST /api/zones'      { Start-ReglageZones; Send-Json $ctx @{ ok = $true } }
         'GET /api/zones'       { Send-Json $ctx @{ zones = (Test-Path $FichierZones) } }
         'POST /api/ping'       { Send-Json $ctx @{ ok = $true } }
+        'POST /api/fermer'     { $script:fermeture = Get-Date; Send-Json $ctx @{ ok = $true } }
         'POST /api/maj'        { Start-MiseAJour; Send-Json $ctx @{ ok = $true } }
         'GET /api/motifs'      { Send-Json $ctx @{ motifs = (Get-ListeMotifs) } }
         'POST /api/motif'      { Save-Motif (Read-Corps $ctx); Send-Json $ctx @{ motifs = (Get-ListeMotifs) } }
@@ -228,7 +229,28 @@ function Get-PortLibre {
     return $port
 }
 
+# Fichier du serveur en cours (port, jeton) : relancer l'app rouvre la même, sans second serveur
+$FichierServeur = Join-Path $DossierLocal 'serveur.json'
+function Test-ServeurOuvert {
+    if (-not (Test-Path $FichierServeur)) { return $null }
+    try {
+        $s = Read-Json $FichierServeur
+        if (-not (Get-Process -Id ([int]$s.pid) -ErrorAction SilentlyContinue)) { return $null }
+        $r = Invoke-WebRequest -Uri "http://localhost:$($s.port)/api/ping" -Method Post -Headers @{ 'X-Jeton' = [string]$s.jeton } -Body '{}' -ContentType 'application/json' -TimeoutSec 3 -UseBasicParsing
+        if ($r.StatusCode -eq 200) { return $s }
+    } catch { }
+    return $null
+}
+$deja = Test-ServeurOuvert
+if ($deja) {
+    $url = "http://localhost:$($deja.port)/?t=$($deja.jeton)"
+    if ($Motif) { $url += '&motif=' + [uri]::EscapeDataString($Motif) }
+    Open-Fenetre $url
+    exit
+}
+
 $http = $null
+$script:fermeture = $null
 try {
     $port = Get-PortLibre
     $http = New-Object Net.HttpListener
@@ -236,16 +258,21 @@ try {
     $http.Start()
     $url = "http://localhost:$port/?t=$Jeton"
     if ($Motif) { $url += '&motif=' + [uri]::EscapeDataString($Motif) }
+    try { Save-Json $FichierServeur @{ port = $port; jeton = $Jeton; pid = $PID } } catch { }
     Open-Fenetre $url
     $dernier = Get-Date
     while ($http.IsListening) {
         $attente = $http.GetContextAsync()
         while (-not $attente.AsyncWaitHandle.WaitOne(1000)) {
-            # La fenêtre donne des nouvelles toutes les 20 s : sans nouvelles depuis 2 min, elle est fermée
-            if (((Get-Date) - $dernier).TotalMinutes -gt 2) { return }
+            # Fenêtre fermée : elle le signale en partant (/api/fermer) ; 10 s sans nouvelles ensuite = vraiment fermée
+            # (un simple rechargement de la page redonne des nouvelles tout de suite)
+            if ($script:fermeture -and ((Get-Date) - $dernier).TotalSeconds -gt 10) { return }
+            # Filet de sécurité : Edge met en veille les fenêtres en arrière-plan, d'où un délai long
+            if (((Get-Date) - $dernier).TotalHours -gt 8) { return }
         }
         $ctx = $attente.Result
         $dernier = Get-Date
+        if ($ctx.Request.Url.AbsolutePath -ne '/api/fermer') { $script:fermeture = $null }
         try { Invoke-Requete $ctx }
         catch { try { Send-Json $ctx @{ erreur = $_.Exception.Message } 500 } catch { } }
     }
@@ -253,4 +280,6 @@ try {
     Show-Message ("L'assistant de réglage n'a pas pu démarrer :`n" + $_.Exception.Message) 'Courrier MT' 'Error'
 } finally {
     if ($http) { $http.Close() }
+    # Le fichier du serveur n'est retiré que s'il décrit ce serveur-ci
+    try { if ((Test-Path $FichierServeur) -and ((Read-Json $FichierServeur).pid -eq $PID)) { Remove-Item $FichierServeur -Force } } catch { }
 }

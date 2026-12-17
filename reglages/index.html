@@ -151,7 +151,9 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
 
 async function api(chemin,corps){
- const r=await fetch(chemin,{method:corps?'POST':'GET',headers:{'X-Jeton':JETON,'Content-Type':'application/json'},body:corps?JSON.stringify(corps):undefined});
+ let r;
+ try{r=await fetch(chemin,{method:corps?'POST':'GET',headers:{'X-Jeton':JETON,'Content-Type':'application/json'},body:corps?JSON.stringify(corps):undefined})}
+ catch(e){perdu();throw new Error('Courrier MT ne répond plus')}
  let d={};try{d=await r.json()}catch(e){}
  if(!r.ok)throw new Error(d.erreur||('Erreur '+r.status));
  return d;
@@ -529,6 +531,18 @@ $('next').onclick=async()=>{
 $('prev').onclick=()=>{if(st.step>0){st.step--;st.sel=null;render();scrollTo(0,0)}};
 // Le script du poste s'arrête 2 min après la dernière nouvelle de la fenêtre
 setInterval(()=>{api('/api/ping',{}).catch(()=>{})},20000);
+// Retour sur la fenêtre (après une mise en veille d'Edge) : on vérifie tout de suite que Courrier MT répond
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')api('/api/ping',{}).catch(()=>{})});
+// Fenêtre fermée : le poste arrête le petit serveur (un rechargement de la page le garde en marche)
+addEventListener('pagehide',()=>{try{navigator.sendBeacon('/api/fermer?t='+encodeURIComponent(JETON),'')}catch(e){}});
+// Plus de réponse : bandeau clair au lieu de « Failed to fetch »
+function perdu(){
+ if($('perdu'))return;
+ const d=document.createElement('div');d.id='perdu';d.setAttribute('role','alert');
+ d.style.cssText='position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:99;max-width:560px;background:#b3261e;color:#fff;padding:14px 18px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.3);font-size:15px;line-height:1.45';
+ d.innerHTML='<b>Courrier MT s\'est arrêté en arrière-plan.</b><br>Ce que tu n\'as pas enregistré est perdu. Ferme cette fenêtre et rouvre <b>Courrier MT</b> depuis le Bureau.';
+ document.body.appendChild(d);
+}
 setInterval(async()=>{if(st.step===2&&!st.done&&!st.zones){try{const z=await api('/api/zones');if(z.zones){st.zones=true;render()}}catch(x){}}},4000);
 
 (async()=>{
