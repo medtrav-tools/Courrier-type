@@ -312,11 +312,11 @@ function New-BonExamensDocx([string]$modele, [string]$sortie, [hashtable]$b) {
         $(if ($sig) { New-ParaXml $sig @{ jc = 'center'; avant = 6; apres = 2 } } else { New-ParaXml '' @{ apres = 40 } }) +
         (New-ParaXml (New-RunXml (@($b.nom_signature, $(if ($b.rpps) { "RPPS $($b.rpps)" })) -join '  •  ').Trim(' •') @{ b = $true; couleur = $bleu; taille = 8 }) @{ jc = 'center'; apres = 0 })
     $droite = (New-LignePointillee ((New-RunXml 'Date' $f) + (& $val $b.date)) 4200 @{ couleur = $bleu; avant = 4 }) +
-        (New-TableXml @(4300) @((New-CelluleXml $cadre 4300 @{ cadre = $bleu })) '' 80 1500) + '<w:p/>'
+        (New-TableXml @(4300) @((New-CelluleXml $cadre 4300 @{ cadre = $bleu })) '' 80 1400) + '<w:p><w:pPr><w:spacing w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>'
     [void]$x.Append((New-TableXml @(6300, 4366) @((New-CelluleXml $gauche 6300) + (New-CelluleXml $droite 4366)) '' 40))
 
     # Actes
-    [void]$x.Append((New-ParaXml (New-RunXml 'Nature acte(s) demandé(s) :' @{ b = $true; couleur = $bleu; taille = 11 }) @{ jc = 'center'; avant = 7; apres = 4 }))
+    [void]$x.Append((New-ParaXml (New-RunXml 'Nature acte(s) demandé(s) :' @{ b = $true; couleur = $bleu; taille = 11 }) @{ jc = 'center'; avant = 4; apres = 3 }))
     $connus = @{}; foreach ($col in $GrilleBon) { foreach ($c in $col) { if ($c -and $c.nom) { $connus[$c.nom] = $true } } }
     $autres = @(([string]$b.autres -split "`r?`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     # Une case cochée absente du bon papier (liste personnelle) va dans « Autres »
@@ -346,10 +346,10 @@ function New-BonExamensDocx([string]$modele, [string]$sortie, [hashtable]$b) {
         }
         $lignes += $ligne
     }
-    [void]$x.Append((New-TableXml $largeurs $lignes "cadre:$bleu" 55 530))
+    [void]$x.Append((New-TableXml $largeurs $lignes "cadre:$bleu" 55 480))
 
     # Mentions
-    [void]$x.Append((New-ParaXml (New-RunXml 'Ne seront remboursés que les actes notifiés. Tout examen complémentaire supplémentaire désiré par le spécialiste consulté, devra faire l''accord écrit du médecin du travail (un second bon sera nécessaire).' @{ i = $true; couleur = $bleu; taille = 8.5 }) @{ jc = 'both'; avant = 4; apres = 3 }))
+    [void]$x.Append((New-ParaXml (New-RunXml 'Ne seront remboursés que les actes notifiés. Tout examen complémentaire supplémentaire désiré par le spécialiste consulté, devra faire l''accord écrit du médecin du travail (un second bon sera nécessaire).' @{ i = $true; couleur = $bleu; taille = 8.5 }) @{ jc = 'both'; avant = 3; apres = 2 }))
     [void]$x.Append((New-ParaXml (New-RunXml 'BON À JOINDRE À LA FACTURE POUR RÈGLEMENT - Facture à adresser au SISTRA' @{ b = $true; i = $true; couleur = $bleu; taille = 11 }) @{ jc = 'center'; apres = 0 }))
 
     Write-DocxSimple $sortie $x.ToString() $script:imagesBon
