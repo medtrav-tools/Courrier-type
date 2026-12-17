@@ -3,7 +3,8 @@
 Outil Windows pour médecin du travail. Il lit le dossier salarié affiché à l'écran et prépare en quelques clics :
 
 - **Ctrl+Alt+M** : un courrier type au confrère (motifs dans `motifs/`, par exemple HTA) ;
-- **Ctrl+Alt+A** : une attestation d'aptitude (Word + PDF, exemplaire employeur et exemplaire salarié).
+- **Ctrl+Alt+A** : une attestation d'aptitude (Word + PDF, exemplaire employeur et exemplaire salarié) ;
+- **Ctrl+Alt+O** : un bon « Examens complémentaires prescrits » (Word + PDF) : on coche les examens, on écrit les autres.
 
 Tout fonctionne **en local** : capture d'écran en mémoire, reconnaissance de texte intégrée à Windows, Word. Aucune donnée n'est envoyée ni enregistrée en dehors des documents produits.
 
@@ -19,6 +20,7 @@ Tout fonctionne **en local** : capture d'écran en mémoire, reconnaissance de t
 2. Ouvrir le logiciel métier sur un dossier salarié, puis double-cliquer sur `INSTALLER.cmd`. Une seule icône apparaît sur le Bureau, **Courrier MT** (l'app de réglage). Les autres raccourcis sont dans le menu **Démarrer > Courrier MT** :
    - **Ctrl+Alt+M** : courrier au confrère ;
    - **Ctrl+Alt+A** : attestation d'aptitude ;
+   - **Ctrl+Alt+O** : bon d'examens complémentaires ;
    - réglage des zones, mise à jour.
 3. L'**app Courrier MT** s'ouvre dans sa propre fenêtre. La première fois, elle déroule un assistant en trois écrans (deux minutes) :
    - **Moi** : coordonnées et signature. Le nom est lu dans la barre de titre du logiciel ;
@@ -67,6 +69,14 @@ Le bouton « Écrire en mode texte » donne la même liste en texte, une ligne p
 Les phrases s'écrivent à la place de l'étiquette **Ce que je cherche** (`{RECUEIL}`), ou à la fin du premier paragraphe s'il n'y en a pas. Exemple : « Signes diurnes : asthénie, céphalées matinales et score d'Epworth à 14/24, sans somnolence diurne. » La TA et les facteurs de risque cardiovasculaire ne s'affichent que pour les courriers qui les utilisent (HTA).
 
 Dans le fichier `.txt`, la liste suit la ligne `--- Recueil ---`, après le texte du courrier.
+
+## Bon d'examens complémentaires (Ctrl+Alt+O)
+
+Remplace le bon papier « Examens complémentaires prescrits » : la fenêtre reprend l'identité lue à l'écran, toutes les cases du bon (explorations fonctionnelles, imagerie, biologie) et un champ **Autres** où l'on écrit ce qu'on veut, un examen par ligne. Le bon est créé sur le papier à en-tête du service (logo SISTRA), avec cachet et signature, puis ouvert dans Word ; une copie PDF est enregistrée à côté (dossier `Documents\Bons d'examens`).
+
+- **Bon n°** : facultatif ; le dernier numéro saisi + 1 est proposé (mémorisé dans `local\bon_examens.json`).
+- **Né(e) le** : lu à l'écran si la zone « Date de naissance » est réglée (Réglage des zones), sinon à taper.
+- **Liste des examens** : `donnees\examens.txt` (un examen par ligne, `# Titre` pour un groupe). Une version personnelle dans `local\examens.txt` la remplace sur le poste.
 
 ## Format d'un courrier type
 

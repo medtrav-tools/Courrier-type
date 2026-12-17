@@ -1,0 +1,35 @@
+# Liste des examens du bon « Examens complémentaires prescrits » (Ctrl+Alt+O).
+# Une ligne par examen ; « # Titre » commence un groupe. Les lignes qui commencent par « // » sont ignorées.
+# Une version personnelle peut être déposée dans local\examens.txt : elle remplace celle-ci sur le poste.
+
+# Explorations fonctionnelles
+Audiogramme tonal
+Tympanogramme
+ECG de repos
+ECG d'effort
+EEG avec SLI
+EFR
+Électromyogramme
+
+# Imagerie
+Radiographie pulmonaire
+Radiographie des épaules
+Radiographie des hanches (face)
+Radiographie des genoux (profils)
+
+# Biologie
+NFS-VS
+TP-TCK
+Glycémie
+Créatininémie
+Uricémie
+Cholestérol total
+Cholestérol HDL
+Cholestérol LDL
+Triglycérides
+Gamma GT
+Transaminases ASAT (GOT) / ALAT (GPT)
+TPHA-VDRL
+Cholinestérases
+Dosage AcHbs
+Plombémie - PPZ

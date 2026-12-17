@@ -75,6 +75,7 @@ $ChampsZones = @(
     @{ cle = 'nom_naissance'; libelle = 'Nom de naissance';                                 obligatoire = $false },
     @{ cle = 'sexe';          libelle = 'Sexe';                                             obligatoire = $true  },
     @{ cle = 'age';           libelle = 'Âge';                                              obligatoire = $true  },
+    @{ cle = 'date_naissance'; libelle = 'Date de naissance (pour le bon d''examens)';       obligatoire = $false },
     @{ cle = 'categorie';     libelle = 'Catégorie de salarié (SMO / SMR)';                 obligatoire = $false },
     @{ cle = 'employeur';     libelle = 'Employeur principal : le NOM (pas le code)';       obligatoire = $true  },
     @{ cle = 'poste';         libelle = 'Poste (1re ligne du tableau, colonne « Poste »)';  obligatoire = $true  },

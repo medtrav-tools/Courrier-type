@@ -1,5 +1,5 @@
 ﻿# Installation : une seule icône sur le Bureau (« Courrier MT », l'app de réglage) ;
-# les autres raccourcis, dont Ctrl+Alt+M et Ctrl+Alt+A, sont rangés dans le menu Démarrer > Courrier MT.
+# les autres raccourcis, dont Ctrl+Alt+M, Ctrl+Alt+A et Ctrl+Alt+O, sont rangés dans le menu Démarrer > Courrier MT.
 param([switch]$Silencieux)
 $ErrorActionPreference = 'Stop'
 $racine = Split-Path -Parent $PSScriptRoot
@@ -34,6 +34,7 @@ try {
     # Menu Démarrer : les raccourcis clavier fonctionnent aussi depuis ce dossier
     New-Raccourci (Join-Path $menu 'Courrier au confrère.lnk') 'CourrierMT.ps1' 'CTRL+ALT+M' 156 'Courrier médical pré-rempli (Ctrl+Alt+M)'
     New-Raccourci (Join-Path $menu 'Attestation d''aptitude.lnk') 'Aptitude.ps1' 'CTRL+ALT+A' 144 'Attestation d''aptitude pré-remplie (Ctrl+Alt+A)'
+    New-Raccourci (Join-Path $menu 'Bon d''examens complémentaires.lnk') 'Ordonnance.ps1' 'CTRL+ALT+O' 70 'Bon d''examens complémentaires pré-rempli (Ctrl+Alt+O)'
     New-Raccourci (Join-Path $menu 'Réglage des zones.lnk') 'Reglage-zones.ps1' '' 22 'Lecture de l''écran du logiciel'
     New-Raccourci (Join-Path $menu 'Courrier MT.lnk') 'Reglages.ps1' '' 316 'Mon profil, ma façon d''écrire, mes motifs'
     $m = $sh.CreateShortcut((Join-Path $menu 'Mise à jour.lnk'))
@@ -48,7 +49,7 @@ try {
     Write-Host ''
     Write-Host 'Installation terminée.' -ForegroundColor Green
     Write-Host '  - Sur le Bureau : « Courrier MT », l''app de réglage.'
-    Write-Host '  - Ctrl+Alt+M : courrier au confrère ; Ctrl+Alt+A : attestation d''aptitude.'
+    Write-Host '  - Ctrl+Alt+M : courrier au confrère ; Ctrl+Alt+A : attestation d''aptitude ; Ctrl+Alt+O : bon d''examens.'
     Write-Host '  - Les autres raccourcis sont dans le menu Démarrer > Courrier MT.'
     if (-not $Silencieux) {
         Write-Host ''

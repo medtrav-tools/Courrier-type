@@ -237,7 +237,7 @@ function vPret(){
 function vDone(){
  const n=st.motifs.filter(m=>!st.masques.includes(m.nom)).length;
  return `<div class="card done"><div class="ck"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
- <h2 style="font-size:30px">${st.accueil?esc(st.med.nom_entete||'Courrier MT'):'C\'est prêt.'}</h2><p class="empty">Au quotidien : dossier salarié ouvert, <b>Ctrl+Alt+M</b>, tu valides, le courrier s'ouvre dans Word.</p>
+ <h2 style="font-size:30px">${st.accueil?esc(st.med.nom_entete||'Courrier MT'):'C\'est prêt.'}</h2><p class="empty">Au quotidien : dossier salarié ouvert, <b>Ctrl+Alt+M</b>, tu valides, le courrier s'ouvre dans Word. <b>Ctrl+Alt+A</b> : attestation d'aptitude. <b>Ctrl+Alt+O</b> : bon d'examens complémentaires, tu coches.</p>
  <div class="sum"><div><small>Ton</small>${st.tu?'Tutoiement':'Vouvoiement'}</div><div><small>Appel</small>${esc(rendu('appel'))}</div><div><small>Fin</small>${esc(rendu('formule'))}</div><div><small>Motifs</small>${n} sur ${st.motifs.length}</div></div>
  <div class="row" style="justify-content:center"><button class="go" id="courriers">Mes courriers</button><button id="aller0">Mon profil</button><button id="aller1">Mon style</button><button id="aller2">Motifs et zones</button><button id="maj">Mettre à jour</button></div>
  <p class="note" id="majetat">Tu peux fermer cette fenêtre : tout est enregistré.</p></div>`;
