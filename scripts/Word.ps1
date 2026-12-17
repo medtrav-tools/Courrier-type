@@ -204,7 +204,9 @@ function New-CelluleXml([string]$contenu, [int]$largeur, [hashtable]$o = @{}) {
     return "<w:tc><w:tcPr>$pr</w:tcPr>$contenu</w:tc>"
 }
 # $bordures : '' (aucune), une couleur (filets partout) ou 'cadre:couleur' (seulement le tour)
-function New-TableXml([int[]]$colonnes, [string[]]$lignes, [string]$bordures = '', [int]$marge = 100) {
+# $hauteur : hauteur minimale de chaque ligne (twips), pour des lignes régulières
+function New-TableXml([int[]]$colonnes, [string[]]$lignes, [string]$bordures = '', [int]$marge = 100, [int]$hauteur = 0) {
+    $trPr = '<w:cantSplit/>' + $(if ($hauteur) { "<w:trHeight w:val=`"$hauteur`" w:hRule=`"atLeast`"/>" } else { '' })
     $total = ($colonnes | Measure-Object -Sum).Sum
     $cadre = $bordures -match '^cadre:(.+)$'; $coul = if ($cadre) { $Matches[1] } else { $bordures }
     $b = ''
@@ -215,7 +217,7 @@ function New-TableXml([int[]]$colonnes, [string[]]$lignes, [string]$bordures = '
     $grille = ($colonnes | ForEach-Object { "<w:gridCol w:w=`"$_`"/>" }) -join ''
     return "<w:tbl><w:tblPr><w:tblW w:w=`"$total`" w:type=`"dxa`"/><w:tblBorders>$b</w:tblBorders><w:tblLayout w:type=`"fixed`"/>" +
         "<w:tblCellMar><w:top w:w=`"20`" w:type=`"dxa`"/><w:left w:w=`"$marge`" w:type=`"dxa`"/><w:bottom w:w=`"20`" w:type=`"dxa`"/><w:right w:w=`"$marge`" w:type=`"dxa`"/></w:tblCellMar></w:tblPr>" +
-        "<w:tblGrid>$grille</w:tblGrid>" + (($lignes | ForEach-Object { "<w:tr><w:trPr><w:cantSplit/></w:trPr>$_</w:tr>" }) -join '') + '</w:tbl>'
+        "<w:tblGrid>$grille</w:tblGrid>" + (($lignes | ForEach-Object { "<w:tr><w:trPr>$trPr</w:trPr>$_</w:tr>" }) -join '') + '</w:tbl>'
 }
 # Paragraphe avec pointillés jusqu'à $pos (twips) : « Libellé valeur.......... »
 function New-LignePointillee([string]$runs, [int]$pos, [hashtable]$p = @{}) {
@@ -245,7 +247,7 @@ function Write-DocxSimple([string]$sortie, [string]$corpsXml, [object[]]$images 
         '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
         '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>'
     $parties['_rels/.rels'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'
-    $parties['word/styles.xml'] = "<?xml version=`"1.0`" encoding=`"UTF-8`" standalone=`"yes`"?><w:styles $ns><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=`"Calibri`" w:hAnsi=`"Calibri`" w:cs=`"Calibri`" w:eastAsia=`"Calibri`"/><w:sz w:val=`"19`"/><w:szCs w:val=`"19`"/><w:lang w:val=`"fr-FR`"/></w:rPr></w:rPrDefault>" +
+    $parties['word/styles.xml'] = "<?xml version=`"1.0`" encoding=`"UTF-8`" standalone=`"yes`"?><w:styles $ns><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=`"Calibri`" w:hAnsi=`"Calibri`" w:cs=`"Calibri`" w:eastAsia=`"Calibri`"/><w:noProof/><w:sz w:val=`"19`"/><w:szCs w:val=`"19`"/><w:lang w:val=`"fr-FR`"/></w:rPr></w:rPrDefault>" +
         '<w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>'
     $rels = '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
     $medias = @()
@@ -319,8 +321,11 @@ function New-BonExamensDocx([string]$modele, [string]$sortie, [hashtable]$b) {
     $autres = @(([string]$b.autres -split "`r?`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     # Une case cochée absente du bon papier (liste personnelle) va dans « Autres »
     foreach ($k in $coches.Keys) { if (-not $connus.ContainsKey($k)) { $autres = @($k) + $autres } }
-    $case = { param($oui) if ($oui) { New-RunXml ' ☒' @{ police = 'Segoe UI Symbol'; couleur = $bleu; taille = 11; b = $true } } else { New-RunXml ' ☐' @{ police = 'Segoe UI Symbol'; couleur = $bleu; taille = 11 } } }
-    $largeurs = @(1900, 1756, 1800, 1720, 1790, 1700)
+    # Espace insécable : la case ne part jamais seule à la ligne
+    $nb = [string][char]0xA0
+    $case = { param($oui) if ($oui) { New-RunXml "$nb☒" @{ police = 'Segoe UI Symbol'; couleur = $bleu; taille = 10.5; b = $true } } else { New-RunXml "$nb☐" @{ police = 'Segoe UI Symbol'; couleur = $bleu; taille = 10.5 } } }
+    $largeurs = @(1850, 1800, 1850, 1620, 1916, 1630)
+    $pc = @{ apres = 0; interligne = 11.5 }
     $lignes = @()
     for ($r = 0; $r -lt 5; $r++) {
         $ligne = ''
@@ -328,20 +333,20 @@ function New-BonExamensDocx([string]$modele, [string]$sortie, [hashtable]$b) {
             $e = $GrilleBon[$c][$r]; $w = $largeurs[$c]
             if (-not $e) { $ligne += New-CelluleXml '' $w @{ suite = $true }; continue }
             if ($e.lignes) {
-                $p = if ($autres.Count) { ($autres | ForEach-Object { New-ParaXml (New-RunXml $_ @{ b = $true; couleur = '1A1A1A'; taille = 9 }) @{ apres = 0 } }) -join '' } else { New-LignePointillee '' ($w - 200) @{ couleur = $bleu; avant = 0 } }
-                $ligne += New-CelluleXml $p $w; continue
+                $p = if ($autres.Count) { ($autres | ForEach-Object { New-ParaXml (New-RunXml $_ @{ b = $true; couleur = '1A1A1A'; taille = 9 }) $pc }) -join '' } else { New-LignePointillee '' ($w - 120) @{ couleur = $bleu; avant = 0 } }
+                $ligne += New-CelluleXml $p $w @{ vcentre = $true }; continue
             }
-            if ($e.autres) { $ligne += New-CelluleXml (New-ParaXml ((New-RunXml 'Autres' $f) + (& $case ($autres.Count -gt 0))) @{ apres = 0 }) $w @{ vcentre = $true }; continue }
+            if ($e.autres) { $ligne += New-CelluleXml (New-ParaXml ((New-RunXml 'Autres' @{ couleur = $bleu; taille = 9 }) + (& $case ($autres.Count -gt 0))) $pc) $w @{ vcentre = $true }; continue }
             $texte = if ($e.texte) { $e.texte } else { $e.nom }
             $oui = $e.nom -and $coches.ContainsKey($e.nom)
             $runs = if ($oui) { New-RunXml $texte @{ b = $true; couleur = $bleu; taille = 9 } } else { New-RunXml $texte @{ couleur = $bleu; taille = 9 } }
             if ($e.nom) { $runs += & $case $oui }
             $o = @{ vcentre = $true }; if ($e.fusion) { $o.fusion = 'restart' }
-            $ligne += New-CelluleXml (New-ParaXml $runs @{ apres = 0; avant = 2 }) $w $o
+            $ligne += New-CelluleXml (New-ParaXml $runs $pc) $w $o
         }
         $lignes += $ligne
     }
-    [void]$x.Append((New-TableXml $largeurs $lignes "cadre:$bleu" 70))
+    [void]$x.Append((New-TableXml $largeurs $lignes "cadre:$bleu" 55 500))
 
     # Mentions
     [void]$x.Append((New-ParaXml (New-RunXml 'Ne seront remboursés que les actes notifiés. Tout examen complémentaire supplémentaire désiré par le spécialiste consulté, devra faire l''accord écrit du médecin du travail (un second bon sera nécessaire).' @{ i = $true; couleur = $bleu; taille = 8.5 }) @{ jc = 'both'; avant = 4; apres = 3 }))
