@@ -41,6 +41,7 @@ function Get-Etat {
     $p = [ordered]@{
         nom_entete = $(if ($id) { "Dr $id" } else { '' }); fonction = 'Médecin du travail'; service = 'SISTRA — Papeete'
         tel = ''; mail = ''; lieu = ''; nom_signature = $(if ($id) { "Dr $id" } else { '' }); rpps = ''; dossier_courriers = ''
+        prenom = ''; nom = ''
     }
     foreach ($k in @($p.Keys)) { if ((Test-Propriete $med $k) -and $null -ne $med.$k) { $p[$k] = [string]$med.$k } }
     # Ancien libellé par défaut : remplacé par celui du service
@@ -88,7 +89,7 @@ function Save-Reglages($d) {
     $id = Get-NomFichier ([string]$d.id)
     if (-not $id) { throw 'Le nom affiché dans le logiciel est obligatoire.' }
     $pr = Get-Profil $id
-    foreach ($k in @('nom_entete', 'fonction', 'service', 'tel', 'mail', 'lieu', 'nom_signature', 'rpps', 'dossier_courriers')) {
+    foreach ($k in @('prenom', 'nom', 'nom_entete', 'fonction', 'service', 'tel', 'mail', 'lieu', 'nom_signature', 'rpps', 'dossier_courriers')) {
         if (Test-Propriete $d.profil $k) { Set-Valeur $pr.Med $k ([string]$d.profil.$k) }
     }
     if (Test-Propriete $d 'style') { Set-Valeur $pr.Med 'style' $d.style }

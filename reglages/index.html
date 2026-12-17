@@ -160,11 +160,20 @@ function vStyle(){
  <p class="note">Aperçu avec un salarié fictif.</p>`;
 }
 function fld(id,l,t,a){return `<div><label for="${id}">${l}</label><input type="${t||'text'}" id="${id}" value="${esc(st.med[id])}">${a?`<p class="auto">${a}</p>`:''}</div>`}
+// En-tête « Dr Prénom NOM », signature « Dr NOM Prénom » : composés à partir du prénom et du nom
+function composerNoms(){const p=(st.med.prenom||'').trim(),n=(st.med.nom||'').trim().toUpperCase();st.med.nom_entete=['Dr',p,n].filter(Boolean).join(' ');st.med.nom_signature=['Dr',n,p].filter(Boolean).join(' ')}
+function apercuNoms(){return `En-tête : ${st.med.nom_entete||'—'}   ·   Sous la signature : ${st.med.nom_signature||'—'}`}
+// Profil d'avant : on retrouve prénom et NOM dans « Dr Prénom NOM » (le nom est en majuscules)
+function separerNoms(){if(st.med.prenom||st.med.nom)return;const m=(st.med.nom_entete||st.id||'').replace(/^Dr\.?\s+/i,'').trim().split(/\s+/).filter(Boolean);
+ const maj=m.filter(x=>x.length>1&&x===x.toUpperCase()),autres=m.filter(x=>!maj.includes(x));
+ if(maj.length&&autres.length){st.med.nom=maj.join(' ');st.med.prenom=autres.join(' ')}else if(m.length>1){st.med.prenom=m[0];st.med.nom=m.slice(1).join(' ').toUpperCase()}else if(m.length){st.med.nom=m[0].toUpperCase()}}
 function vMoi(){
  const idBox=`<div><label for="ident">Ton nom dans le logiciel</label><input type="text" id="ident" value="${esc(st.id)}"${st.id?'':' class="manque"'}><p class="auto">${st.detecte?'Lu automatiquement dans la barre de titre.':'Tel qu\'il apparaît après « User = » dans la barre de titre du logiciel.'}</p></div>`;
  return `<div class="card"><h2>Moi</h2><p class="empty" style="margin:0">Ces informations apparaissent en en-tête et sous la signature.</p>
  ${st.detecte?'':`<div class="grid2">${idBox}</div>`}
- <div class="grid2">${fld('nom_entete','Nom en en-tête')}${fld('fonction','Fonction')}${fld('tel','Téléphone','tel')}${fld('mail','Mail','email')}${fld('lieu','Lieu','text','Pour « Papeete, le … »')}${fld('nom_signature','Nom sous la signature')}</div>
+ <div class="grid2">${fld('prenom','Prénom')}${fld('nom','NOM')}</div>
+ <p class="auto" id="noms">${esc(apercuNoms())}</p>
+ <div class="grid2">${fld('fonction','Fonction')}${fld('tel','Téléphone','tel')}${fld('mail','Mail','email')}${fld('lieu','Lieu','text','Pour « Papeete, le … »')}</div>
  <label>Signature</label>
  <label class="drop">${st.sig?`<img src="${esc(st.sig)}" alt="Signature"> Changer l'image`:'Dépose l\'image de ta signature ici, ou clique pour la choisir'}<input type="file" id="file" accept="image/png,image/jpeg"></label>
  <details><summary>Plus d'options : service, RPPS, dossier des courriers${st.detecte?', nom dans le logiciel':''}</summary><div class="grid2">${fld('service','Service')}${fld('rpps','Numéro RPPS')}${fld('dossier_courriers','Dossier des courriers','text','Vide : Documents\\Courriers')}${st.detecte?idBox:''}</div> <label>Papier à en-tête personnel (sinon, celui du service)</label>
@@ -231,6 +240,7 @@ main.addEventListener('input',e=>{
  if(t.dataset.m!==undefined){const n=t.dataset.m;st.masques=st.masques.filter(x=>x!==n);if(!t.checked)st.masques.push(n);return}
  if(t.id==='ident'){st.id=t.value.trim();t.classList.toggle('manque',!st.id);return}
  if(t.id in st.med)st.med[t.id]=t.value;
+ if(t.id==='prenom'||t.id==='nom'){composerNoms();const a=$('noms');if(a)a.textContent=apercuNoms()}
 });
 main.addEventListener('change',async e=>{
  const t=e.target;
@@ -257,6 +267,7 @@ setInterval(async()=>{if(st.step===2&&!st.done&&!st.zones){try{const z=await api
  try{
   const d=await api('/api/etat');
   Object.assign(st,{id:d.id||'',detecte:!!d.detecte,existant:!!d.existant,med:d.profil||{},sig:d.signature||null,blocs:d.blocs||[],motifs:d.motifs||[],masques:d.motifs_masques||[],zones:!!d.zones,entete:!!d.entete});
+  separerNoms();if(st.med.prenom||st.med.nom)composerNoms();
   if(d.style){st.tu=d.style.tu!==false;st.ch=d.style.choix||{};st.cu=d.style.perso||{}}
   if(st.existant&&d.style){st.done=true;st.accueil=true}
   render();
