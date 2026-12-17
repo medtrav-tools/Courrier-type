@@ -85,7 +85,7 @@ foreach ($m in $base) {
 }
 
 # Motifs disponibles
-$motifs = @(Get-ChildItem $DossierMotifs -Filter *.txt | Sort-Object Name)
+$motifs = @(Get-Motifs)
 # Motifs décochés par le médecin dans l'assistant de réglage
 if (Test-Propriete $med 'motifs_masques') {
     $visibles = @($motifs | Where-Object { @($med.motifs_masques) -notcontains $_.BaseName })
@@ -286,8 +286,10 @@ $appel = Format-Style (Get-TexteBloc $blocsStyle $style 'appel') $champsStyle $t
 $formule = Format-Style (Get-TexteBloc $blocsStyle $style 'formule') $champsStyle $tu $fem $false
 
 $motifNom = [string]$cbMotif.SelectedItem
-$brut = Get-Content (Join-Path $DossierMotifs "$motifNom.txt") -Raw -Encoding UTF8
+$fichierMotif = @($motifs | Where-Object { $_.BaseName -eq $motifNom })[0].FullName
+$brut = Get-Content $fichierMotif -Raw -Encoding UTF8
 foreach ($k in $valeurs.Keys) { $brut = $brut.Replace($k, $valeurs[$k]) }
+$brut = Format-Accords $brut $tu $fem
 $blocs = @(($brut -replace "`r", '') -split "`n\s*`n" | ForEach-Object { (($_ -replace "`n", ' ') -replace '\s{2,}', ' ' -replace ' \.', '.').Trim() } | Where-Object { $_ })
 $objet = 'Courrier médical'
 if ($blocs[0] -match '^Objet\s*:\s*(.+)$') { $objet = $Matches[1].Trim(); $blocs = @($blocs | Select-Object -Skip 1) }

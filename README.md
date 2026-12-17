@@ -41,7 +41,13 @@ Sans fichier dans `local\modeles\`, les modèles de `modeles\` sont utilisés.
 
 **Papier à en-tête des courriers** : `modeles\Courrier.dotx`, commun à tout le service et distribué par la mise à jour. Courrier MT en reprend l'en-tête, le pied de page et la police, et écrit lui-même le corps du courrier (coordonnées du médecin, date du jour, objet, texte, signature). Un médecin peut déposer un papier personnel dans l'app (Mon profil > Plus d'options).
 
-## Ajouter un motif de courrier
+## Gérer les courriers types
+
+Dans l'app **Courrier MT**, bouton **Mes courriers** : liste des courriers à gauche, éditeur au milieu, aperçu en direct à droite (salarié fictif, style du médecin). Les boutons insèrent les champs (nom du salarié, TA, phrases du style…) à l'endroit du curseur. On peut créer, dupliquer, exporter ou importer un courrier (.txt), et choisir s'il est proposé dans Ctrl+Alt+M.
+
+Les courriers communs (`motifs\`) ne sont jamais modifiés : un changement crée une version personnelle dans `local\motifs\`, qui les remplace sur ce poste (bouton « Revenir à la version commune »). Pour qu'un courrier devienne commun à tous, il faut l'ajouter à `motifs\` dans le dépôt.
+
+## Format d'un courrier type
 
 Créer `motifs\<MOTIF>.txt` : la première ligne contient `Objet : …`, une ligne vide sépare chaque paragraphe, et les champs `{…}` sont remplis automatiquement. Voir `motifs\HTA.txt`.
 

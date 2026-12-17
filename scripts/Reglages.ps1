@@ -48,11 +48,7 @@ function Get-Etat {
     if ($p.service -eq 'Service de santé au travail') { $p.service = 'SISTRA — Papeete' }
     $sig = $null
     if ((Test-Propriete $med 'signature') -and $med.signature) { $sig = Get-ImageEnData (Join-Path $DossierProfils $med.signature) }
-    $motifs = @(Get-ChildItem $DossierMotifs -Filter *.txt | Sort-Object Name | ForEach-Object {
-        $premiere = (Get-Content $_.FullName -Encoding UTF8 -TotalCount 1)
-        $objet = if ($premiere -match '^\s*Objet\s*:\s*(.+)$') { $Matches[1].Trim() } else { '' }
-        [ordered]@{ nom = $_.BaseName; objet = $objet }
-    })
+    $motifs = Get-ListeMotifs
     $masques = @()
     if (Test-Propriete $med 'motifs_masques') { $masques = @($med.motifs_masques) }
     $style = $null
@@ -124,6 +120,42 @@ function Save-Entete($ctx) {
 }
 function Get-EntetePerso { return (Test-Path (Join-Path $DossierLocal 'modeles\Courrier.dotx')) }
 
+# ---------- Courriers types ----------
+function Get-ListeMotifs {
+    # La virgule garde un tableau même avec un seul courrier (sinon PowerShell le déballe)
+    return ,@(Get-Motifs | ForEach-Object {
+        $texte = [IO.File]::ReadAllText($_.FullName, [Text.Encoding]::UTF8)
+        $objet = if ($texte -match '^\s*Objet\s*:\s*(.*)') { $Matches[1].Trim() } else { '' }
+        [ordered]@{ nom = $_.BaseName; objet = $objet; texte = ($texte -replace "`r", ''); source = $_.Source }
+    })
+}
+function Test-NomMotif([string]$nom) {
+    $nom = $nom.Trim()
+    if (-not $nom) { throw 'Donne un nom au courrier.' }
+    if ($nom -match '[\\/:*?"<>|]') { throw 'Le nom ne peut pas contenir \ / : * ? " < > |' }
+    return $nom
+}
+function Save-Motif($d) {
+    $nom = Test-NomMotif ([string]$d.nom)
+    New-Item -ItemType Directory -Path $DossierMotifsPerso -Force | Out-Null
+    $ancien = [string]$d.ancien
+    if ([string]$d.nouveau -eq 'oui' -and (@(Get-Motifs) | Where-Object { $_.BaseName -eq $nom })) { throw "Un courrier « $nom » existe déjà." }
+    # Renommage d'un courrier personnel : l'ancien fichier disparaît
+    if ($ancien -and $ancien -ne $nom) {
+        if (@(Get-Motifs) | Where-Object { $_.BaseName -eq $nom }) { throw "Un courrier « $nom » existe déjà." }
+        $f = Join-Path $DossierMotifsPerso "$ancien.txt"
+        if ((Test-Path $f) -and -not (Test-Path (Join-Path $DossierMotifs "$ancien.txt"))) { Remove-Item $f -Force }
+    }
+    $texte = ([string]$d.texte) -replace "`r", '' -replace "`n", "`r`n"
+    [IO.File]::WriteAllText((Join-Path $DossierMotifsPerso "$nom.txt"), $texte, (New-Object Text.UTF8Encoding $true))
+}
+# Supprime la version personnelle (pour un courrier commun modifié : retour à la version commune)
+function Remove-Motif($d) {
+    $nom = Test-NomMotif ([string]$d.nom)
+    $f = Join-Path $DossierMotifsPerso "$nom.txt"
+    if (Test-Path $f) { Remove-Item $f -Force }
+}
+
 function Start-MiseAJour { Start-Process (Join-Path $Racine 'METTRE A JOUR.cmd') -WorkingDirectory $Racine }
 
 # Fenêtre d'application : Edge (ou Chrome) avec --app, sur le profil habituel
@@ -179,6 +211,9 @@ function Invoke-Requete($ctx) {
         'GET /api/zones'       { Send-Json $ctx @{ zones = (Test-Path $FichierZones) } }
         'POST /api/ping'       { Send-Json $ctx @{ ok = $true } }
         'POST /api/maj'        { Start-MiseAJour; Send-Json $ctx @{ ok = $true } }
+        'GET /api/motifs'      { Send-Json $ctx @{ motifs = (Get-ListeMotifs) } }
+        'POST /api/motif'      { Save-Motif (Read-Corps $ctx); Send-Json $ctx @{ motifs = (Get-ListeMotifs) } }
+        'POST /api/motif-supprimer' { Remove-Motif (Read-Corps $ctx); Send-Json $ctx @{ motifs = (Get-ListeMotifs) } }
         'POST /api/entete'     { Save-Entete $ctx; Send-Json $ctx @{ ok = $true } }
         'POST /api/entete-defaut' { $f = Join-Path $DossierLocal 'modeles\Courrier.dotx'; if (Test-Path $f) { Remove-Item $f -Force }; Send-Json $ctx @{ ok = $true } }
         default                { Send-Json $ctx @{ erreur = 'Introuvable' } 404 }

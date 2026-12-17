@@ -400,3 +400,30 @@ function Format-Style([string]$texte, [hashtable]$champs, [bool]$tu, [bool]$fem,
     $r = [regex]::Replace($r, '(?<!\p{L})(te|le|la) (?=[aeiouyéèêàh])', { param($m) $m.Groups[1].Value.Substring(0, 1) + "'" }, 'IgnoreCase')
     return ($r -replace '\s{2,}', ' ').Trim()
 }
+
+# ---------- Courriers types : communs (motifs\) et personnels (local\motifs\) ----------
+# Un courrier personnel du même nom qu'un courrier commun le remplace sur ce poste ; le commun reste intact.
+$DossierMotifsPerso = Join-Path $DossierLocal 'motifs'
+function Get-Motifs {
+    $l = [ordered]@{}
+    foreach ($f in @(Get-ChildItem $DossierMotifs -Filter *.txt -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        $l[$f.BaseName] = [pscustomobject]@{ BaseName = $f.BaseName; FullName = $f.FullName; Source = 'commun' }
+    }
+    foreach ($f in @(Get-ChildItem $DossierMotifsPerso -Filter *.txt -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        $src = if ($l.Contains($f.BaseName)) { 'modifie' } else { 'perso' }
+        $l[$f.BaseName] = [pscustomobject]@{ BaseName = $f.BaseName; FullName = $f.FullName; Source = $src }
+    }
+    return @($l.Values | Sort-Object BaseName)
+}
+
+# Accords écrits en clair dans un courrier : il/elle, le/la, te/vous, ton/votre, (e)
+function Format-Accords([string]$texte, [bool]$tu, [bool]$fem) {
+    $v = @{ 'il/elle' = $(if ($fem) { 'elle' } else { 'il' }); 'le/la' = $(if ($fem) { 'la' } else { 'le' })
+            'te/vous' = $(if ($tu) { 'te' } else { 'vous' }); 'ton/votre' = $(if ($tu) { 'ton' } else { 'votre' }) }
+    foreach ($k in $v.Keys) {
+        $script:FaVal = $v[$k]
+        $texte = [regex]::Replace($texte, '(?<!\p{L})' + [regex]::Escape($k) + '(?!\p{L})', {
+            param($m) if ($m.Value[0] -cmatch '[A-Z]') { ConvertTo-Majuscule $script:FaVal } else { $script:FaVal } }, 'IgnoreCase')
+    }
+    return $texte.Replace('(e)', $(if ($fem) { 'e' } else { '' }))
+}
