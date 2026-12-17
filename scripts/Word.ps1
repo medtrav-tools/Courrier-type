@@ -87,7 +87,7 @@ function New-CourrierDocx([string]$modele, [string]$sortie, [hashtable]$c) {
     $extImage = if ($avecImage -and $c.signature -match '\.jpe?g$') { 'jpeg' } else { 'png' }
     if ($avecImage) {
         $taille = Get-TailleImage $c.signature
-        [void]$corps.Append((New-ParaXml (New-ImageXml $relId $taille[0] $taille[1] 48) @{ jc = 'right'; apres = 0 }))
+        [void]$corps.Append((New-ParaXml (New-ImageXml $relId $taille[0] $taille[1] $(if ($taille[0] -lt 2.5 * $taille[1]) { 80 } else { 48 })) @{ jc = 'right'; apres = 0 }))
     } else {
         [void]$corps.Append((New-ParaXml '' @{ apres = 24 }))
     }
