@@ -88,15 +88,20 @@ nav .hint{color:var(--soft);font-size:14px;flex:1;text-align:center}
 .liste .it small{display:block;color:var(--soft);font-size:13px;margin-top:2px}
 .badge{display:inline-block;font-size:12px;border-radius:6px;padding:1px 6px;margin-left:6px;background:var(--bg);color:var(--soft);font-weight:500}
 .badge.perso{background:var(--accs);color:var(--ink)}
-.ed2{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
-@media(min-width:1150px){.ed2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#mapercu{position:sticky;top:16px;align-self:start}}
-.ed2 textarea{min-height:260px;line-height:1.5}
-.chips{margin:10px 0 4px}
-.chips b{display:block;font-size:12px;color:var(--soft);font-weight:500;margin:8px 0 4px}
-.chips button{min-height:34px;padding:0 10px;font-size:14px;margin:0 4px 4px 0;border-radius:16px}
-.chips button.ph{border-color:var(--acc)}
-.champ{background:rgba(27,58,107,.1);border-radius:3px;padding:0 2px}
-.inconnu{background:#fde3d8;color:#7a1d00;border-radius:3px;padding:0 2px}
+.ed3{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+@media(min-width:1150px){.ed3{grid-template-columns:minmax(0,1fr) 300px}.ed3 .aide{position:sticky;top:16px}}
+.barre{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+.barre>div{flex:1 1 200px}
+.barre select{font:inherit;font-size:16px;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px}
+.feuille .ecrit{outline:none;border-radius:4px;min-height:120px;cursor:text}
+.feuille .ecrit:focus,.feuille .objet:focus{box-shadow:0 0 0 2px rgba(255,79,0,.35)}
+.feuille .ecrit p{text-align:justify}
+.feuille .objet{outline:none;border-radius:3px;padding:0 2px;min-width:80px;display:inline-block;border-bottom:1px dashed #bbb}
+.pill{background:rgba(27,58,107,.12);color:#1b3a6b;border-radius:4px;padding:0 3px;cursor:default;white-space:normal}
+.pill.sty{background:rgba(255,79,0,.1);color:inherit;border-bottom:2px dashed var(--acc);cursor:pointer}
+.pill.sty.sel{background:rgba(255,79,0,.28);border-bottom-style:solid}
+.pill.bad{background:#fde3d8;color:#7a1d00}
+.aide ul{padding-left:18px;margin:8px 0 0}.aide li{margin:6px 0}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
 .etat{font-size:14px;color:var(--soft)}
 .retour{margin-bottom:14px}
@@ -218,64 +223,102 @@ function vDone(){
  <div class="row" style="justify-content:center"><button class="go" id="courriers">Mes courriers</button><button id="aller0">Mon profil</button><button id="aller1">Mon style</button><button id="aller2">Motifs et zones</button><button id="maj">Mettre à jour</button></div>
  <p class="note" id="majetat">Tu peux fermer cette fenêtre : tout est enregistré.</p></div>`;
 }
-// ---------- Mes courriers ----------
+// ---------- Mes courriers : on écrit directement dans le courrier d'exemple ----------
 const CHAMPS=[
- ['Tes phrases (selon ton style)',[['OUVERTURE','Ouverture'],['DEMANDE','Demande'],['SUIVI','Suivi'],['REMERCIEMENT','Remerciement']],'ph'],
  ['Salarié',[['CIVILITE','M./Mme'],['NOM_PRENOM','Nom prénom'],['AGE','Âge'],['POSTE','Poste'],['EMPLOYEUR','Employeur'],['TYPE_VISITE','Type de visite']]],
  ['Examen et suivi',[['TA1','TA'],['PHRASE_TA2','TA recontrôlée'],['PHRASE_FRCV','Facteurs de risque CV'],['PHRASE_POSTE','Expositions du poste'],['PHRASE_APTITUDE','Aptitude'],['DELAI','Délai de revoyure']]],
- ['Accords',[['IL_ELLE','Il/Elle'],['LE_LA','le/la'],['E','e (accord)']]]
+ ['Accords',[['IL_ELLE','Il/Elle'],['LE_LA','le/la'],['E','e (accord féminin)']]],
+ ['Phrases de mon style',[['OUVERTURE','Ouverture'],['DEMANDE','Demande'],['SUIVI','Suivi'],['REMERCIEMENT','Remerciement']]]
 ];
-const MODELE_NOUVEAU='{OUVERTURE} \n\n{DEMANDE}{PHRASE_APTITUDE} {SUIVI} {REMERCIEMENT}';
+const NOMS=Object.fromEntries(CHAMPS.flatMap(g=>g[1]));
+const STYLE_TOK={OUVERTURE:'ouverture',DEMANDE:'demande',SUIVI:'suivi',REMERCIEMENT:'remerciement'};
+const MODELE_NOUVEAU='{OUVERTURE} Écris ici ce que tu constates.\n\n{DEMANDE}{PHRASE_APTITUDE} {SUIVI} {REMERCIEMENT}';
 function decouper(texte){const l=(texte||'').replace(/\r/g,'').split('\n');let objet='';if(l.length&&/^\s*Objet\s*:/i.test(l[0])){objet=l.shift().replace(/^\s*Objet\s*:\s*/i,'').trim()}while(l.length&&!l[0].trim())l.shift();return {objet,corps:l.join('\n')}}
 const assembler=ed=>`Objet : ${ed.objet.trim()}\n\n${ed.corps.trim()}\n`;
-function ouvrirMotif(nom){const m=st.motifs.find(x=>x.nom===nom);if(!m)return;const d=decouper(m.texte);st.mc=nom;st.ed={nom,ancien:nom,source:m.source,objet:d.objet,corps:d.corps,nouveau:false,sale:false,msg:''}}
-function exemple(){const p=P[st.g],fem=st.g==='F';return {TYPE_VISITE:p.visite,CIVILITE:p.civ,NOM_PRENOM:p.nom,AGE:String(p.age),POSTE:p.poste,EMPLOYEUR:p.emp,TA1:'158/96',TA2:'154/94',PHRASE_TA2:', recontrôlée à 154/94 mmHg',IL_ELLE:fem?'Elle':'Il',LE_LA:fem?'la':'le',E:fem?'e':'',PHRASE_FRCV:"Pas d'autre facteur de risque cardiovasculaire retrouvé.",PHRASE_POSTE:"Son poste l'expose au port de charges lourdes.",PHRASE_APTITUDE:'',DELAI:p.delai,OUVERTURE:rendu('ouverture'),DEMANDE:rendu('demande'),SUIVI:rendu('suivi'),REMERCIEMENT:rendu('remerciement')}}
-// Même logique que Format-Accords (scripts/commun.ps1)
-function accords(t){const fem=st.g==='F',v={'il/elle':fem?'elle':'il','le/la':fem?'la':'le','te/vous':st.tu?'te':'vous','ton/votre':st.tu?'ton':'votre'};
- for(const k in v)t=t.replace(new RegExp('(?<!\\p{L})'+k.replace('/','\\/')+'(?!\\p{L})','giu'),m=>/^[A-Z]/.test(m)?cap(v[k]):v[k]);return t.split('(e)').join(fem?'e':'')}
-function apercuMotif(){
- const ed=st.ed,ex=exemple(),m=st.med;
- const paras=ed.corps.replace(/\r/g,'').split(/\n\s*\n/).map(x=>x.replace(/\n/g,' ').trim()).filter(Boolean).map(par=>{
-  return par.split(/(\{[A-Z0-9_]+\})/).map(seg=>{const k=/^\{([A-Z0-9_]+)\}$/.exec(seg);if(!k)return esc(accords(seg));
-   if(!(k[1] in ex))return `<span class="inconnu" title="Champ inconnu">${esc(seg)}</span>`;return ex[k[1]]?`<span class="champ">${esc(ex[k[1]])}</span>`:''}).join('').replace(/\s{2,}/g,' ')});
- const d=new Date().toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
- return `<div class="paper"><div class="head"><b>${esc(m.nom_entete)}</b><br>${esc(m.fonction)}</div>
- <p class="date">${esc(m.lieu?m.lieu+', le ':'Le ')}${esc(d)}</p><p><b>Objet :</b> ${esc(ed.objet)}</p><p>${esc(rendu('appel'))}</p>
- ${paras.map(x=>`<p style="text-align:justify">${x}</p>`).join('')}<p>${esc(rendu('formule'))}</p><div class="sig">${esc(m.nom_signature)}</div></div>
- <p class="legend"><span class="champ">Surligné</span> : rempli automatiquement (ici avec un salarié fictif).</p>`;
+function ouvrirMotif(nom){const m=st.motifs.find(x=>x.nom===nom);if(!m)return;const d=decouper(m.texte);st.mc=nom;st.sel=null;st.ed={nom,ancien:nom,source:m.source,objet:d.objet,corps:d.corps,nouveau:false,sale:false,msg:''}}
+function exemple(){const p=P[st.g],fem=st.g==='F';return {TYPE_VISITE:p.visite,CIVILITE:p.civ,NOM_PRENOM:p.nom,AGE:String(p.age),POSTE:p.poste,EMPLOYEUR:p.emp,TA1:'158/96',TA2:'154/94',PHRASE_TA2:', recontrôlée à 154/94 mmHg',IL_ELLE:fem?'Elle':'Il',LE_LA:fem?'la':'le',E:fem?'e':'',PHRASE_FRCV:"Pas d'autre facteur de risque cardiovasculaire retrouvé.",PHRASE_POSTE:"Son poste l'expose au port de charges lourdes.",PHRASE_APTITUDE:` Dans l'attente, je l'ai déclaré${fem?'e':''} apte avec restriction.`,DELAI:p.delai}}
+// Étiquette d'un champ : non modifiable au clavier, se supprime comme un mot
+function pill(tok){
+ if(STYLE_TOK[tok]){const k=STYLE_TOK[tok],b=blk(k);return `<span class="pill sty${st.sel===k?' sel':''}" contenteditable="false" data-tok="${tok}" data-k="${k}" title="${esc(b?b.nom:tok)} : clique pour changer">${esc(rendu(k)||'('+(b?b.nom:tok)+' : aucune phrase)')}</span>`}
+ const v=exemple()[tok];
+ if(v===undefined)return `<span class="pill bad" contenteditable="false" data-tok="${tok}" title="Champ inconnu">{${esc(tok)}}</span>`;
+ return `<span class="pill" contenteditable="false" data-tok="${tok}" title="${esc(NOMS[tok]||tok)} : rempli automatiquement">${esc(v.trim()||'('+(NOMS[tok]||tok)+')')}</span>`;
+}
+function versHtml(corps){
+ const paras=(corps||'').replace(/\r/g,'').split(/\n\s*\n/).map(x=>x.replace(/\n/g,' ').trim()).filter(Boolean);
+ if(!paras.length)return '<p><br></p>';
+ return paras.map(par=>'<p>'+par.split(/(\{[A-Z0-9_]+\})/).map(seg=>{const k=/^\{([A-Z0-9_]+)\}$/.exec(seg);return k?pill(k[1]):esc(seg)}).join('')+'</p>').join('');
+}
+function depuisHtml(el){
+ const lire=n=>{if(n.nodeType===3)return n.nodeValue.replace(/\u00a0/g,' ');if(n.nodeType!==1)return '';if(n.dataset&&n.dataset.tok)return '{'+n.dataset.tok+'}';if(n.nodeName==='BR')return ' ';return [...n.childNodes].map(lire).join('')};
+ const paras=[];let ligne='';
+ for(const n of el.childNodes){if(n.nodeType===1&&/^(P|DIV)$/.test(n.nodeName)){if(ligne.trim())paras.push(ligne);ligne='';paras.push(lire(n))}else ligne+=lire(n)}
+ if(ligne.trim())paras.push(ligne);
+ return paras.map(x=>x.replace(/\s{2,}/g,' ').trim()).filter(Boolean).join('\n\n');
+}
+function lireEditeur(){const c=$('mcorps');if(c&&st.ed)st.ed.corps=depuisHtml(c);const o=$('mobjet');if(o&&st.ed)st.ed.objet=o.textContent.replace(/\s+/g,' ').trim()}
+function aide(){
+ if(st.sel)return panel();
+ return `<div class="card"><h2>Comment faire</h2><ul class="empty">
+ <li><b>Clique dans le courrier</b> et écris, comme dans Word. L'objet aussi se modifie directement.</li>
+ <li>Les <span class="pill">étiquettes bleues</span> se remplissent toutes seules avec le dossier du salarié. Pour en ajouter une : menu <b>Insérer</b>. Pour en retirer une : efface-la comme un mot.</li>
+ <li>Les <span class="pill sty">phrases orange</span> suivent ton style : clique dessus pour les changer (le changement vaut pour tous tes courriers).</li>
+ <li>Tu peux écrire <b>il/elle</b>, <b>le/la</b>, <b>vu(e)</b> : l'accord se fait tout seul.</li></ul></div>`;
 }
 function vCourriers(){
  const liste=st.motifs.map(m=>`<button class="it${st.mc===m.nom?' on':''}" data-mc="${esc(m.nom)}">${esc(m.nom)}<span class="badge${m.source==='commun'?'':' perso'}">${{commun:'commun',perso:'perso',modifie:'modifié'}[m.source]}</span><small>${esc(m.objet)}${st.masques.includes(m.nom)?' · masqué':''}</small></button>`).join('');
  const ed=st.ed;
  let droite='<div class="card"><p class="empty">Choisis un courrier à gauche, ou crée-en un nouveau.</p></div>';
  if(ed){
-  const visible=!st.masques.includes(ed.ancien||ed.nom);
-  const quoi=ed.nouveau?'':ed.source==='commun'?'<p class="auto">Courrier commun : tes changements seront enregistrés dans ta version à toi, le commun reste intact.</p>':ed.source==='modifie'?'<p class="auto">Ta version d\'un courrier commun.</p>':'';
-  droite=`<div class="ed2"><div class="card">
-  <div class="grid2"><div><label for="mnom">Nom du courrier</label><input type="text" id="mnom" value="${esc(ed.nom)}"></div><div><label for="mobjet">Objet</label><input type="text" id="mobjet" value="${esc(ed.objet)}"></div></div>
-  ${quoi}
-  <label for="mcorps">Texte</label>
-  <div class="chips">${CHAMPS.map(([g,l,c])=>`<b>${esc(g)}</b>${l.map(([k,n])=>`<button class="${c||''}" data-ins="${k}" title="Insérer à l'endroit du curseur">${esc(n)}</button>`).join('')}`).join('')}</div>
-  <textarea id="mcorps" spellcheck="true">${esc(ed.corps)}</textarea>
-  <p class="auto">Une ligne vide = nouveau paragraphe. Tu peux écrire <b>il/elle</b>, <b>le/la</b>, <b>vu(e)</b>, <b>te/vous</b> : l'accord se fait tout seul.</p>
+  const visible=!st.masques.includes(ed.ancien||ed.nom),m=st.med;
+  const d=new Date().toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
+  const quoi=ed.nouveau?'':ed.source==='commun'?'Courrier commun : tes changements seront enregistrés dans ta version, le commun reste intact.':ed.source==='modifie'?'Ta version d\'un courrier commun.':'';
+  droite=`<div class="ed3"><div>
+  <div class="barre"><div><label for="mnom">Nom du courrier</label><input type="text" id="mnom" value="${esc(ed.nom)}"></div>
+  <div><label for="mins">Insérer à l'endroit du curseur</label><select id="mins"><option value="">Insérer…</option>${CHAMPS.map(([g,l])=>`<optgroup label="${esc(g)}">${l.map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+  <div style="flex:0 1 auto"><div class="seg" role="group" aria-label="Exemple"><span>Exemple avec</span><button id="gF" class="${st.g==='F'?'on':''}">salariée</button><button id="gH" class="${st.g==='H'?'on':''}">salarié</button></div></div></div>
+  ${quoi?`<p class="auto" style="margin:0 0 10px">${esc(quoi)}</p>`:''}
+  <div class="paper feuille"><div class="head"><b>${esc(m.nom_entete)}</b><br>${esc(m.fonction)}</div>
+  <p class="date">${esc(m.lieu?m.lieu+', le ':'Le ')}${esc(d)}</p>
+  <p><b>Objet :</b> <span class="objet" id="mobjet" contenteditable="true" spellcheck="true">${esc(ed.objet)}</span></p>
+  <p>${pillBloc('appel')}</p>
+  <div class="ecrit" id="mcorps" contenteditable="true" spellcheck="true">${versHtml(ed.corps)}</div>
+  <p>${pillBloc('formule')}</p><div class="sig">${esc(m.nom_signature)}</div></div>
   ${ed.nouveau?'':`<label class="sw"><input type="checkbox" id="mvisible"${visible?' checked':''}> Proposer ce courrier dans Ctrl+Alt+M</label>`}
   <div class="actions"><button class="go" id="msave">Enregistrer</button>${ed.nouveau?'<button id="mannul">Annuler</button>':`<button id="mdup">Dupliquer</button><button id="mexp">Exporter</button>${ed.source==='perso'?'<button id="msupp">Supprimer</button>':ed.source==='modifie'?'<button id="msupp">Revenir à la version commune</button>':''}`}<span class="etat" id="metat">${esc(ed.msg||(ed.sale?'Modifications non enregistrées':''))}</span></div>
-  </div><div id="mapercu">${apercuMotif()}</div></div>`;
+  </div><div class="aide" id="maide">${aide()}</div></div>`;
  }
  return `<button class="retour" id="accueil">← Accueil</button>${st.err?`<div class="err" role="alert">${esc(st.err)}</div>`:''}
  <div class="mc"><div class="liste"><button class="go" id="mnouveau">+ Nouveau courrier</button>
  <label class="drop" style="min-height:52px;padding:10px;font-size:14px">Importer un courrier (.txt)<input type="file" id="mimport" accept=".txt,text/plain"></label>${liste}</div><div>${droite}</div></div>`;
 }
-function majApercu(){const a=$('mapercu');if(a)a.innerHTML=apercuMotif();const e=$('metat');if(e)e.textContent=st.ed.sale?'Modifications non enregistrées':''}
-function quitterSiSale(){return !st.ed||!st.ed.sale||confirm('Ce courrier a des modifications non enregistrées. Les abandonner ?')}
+function pillBloc(k){const b=blk(k);if(!b)return '';return `<span class="pill sty${st.sel===k?' sel':''}" data-k="${k}" title="${esc(b.nom)} : clique pour changer">${esc(rendu(k)||'('+b.nom+')')}</span>`}
+function etatSale(){const e=$('metat');if(e)e.textContent=st.ed&&st.ed.sale?'Modifications non enregistrées':''}
+// Après un changement de style : on met à jour les phrases orange sans toucher au texte en cours
+function majPhrases(){document.querySelectorAll('.feuille [data-k]').forEach(x=>{const k=x.dataset.k;x.textContent=rendu(k)||'('+(blk(k)?blk(k).nom:k)+')';x.classList.toggle('sel',st.sel===k)});const a=$('maide');if(a)a.innerHTML=aide()}
+let minuteurStyle=null;
+function sauverStyleBientot(){clearTimeout(minuteurStyle);minuteurStyle=setTimeout(()=>{enregistrer().catch(x=>{st.err='Style non enregistré : '+x.message})},700)}
+function quitterSiSale(){lireEditeur();return !st.ed||!st.ed.sale||confirm('Ce courrier a des modifications non enregistrées. Les abandonner ?')}
 async function sauverMotif(){
- const ed=st.ed;if(!ed.objet.trim()){ed.msg='Indique un objet.';render();return}
+ lireEditeur();const ed=st.ed;if(!ed.objet.trim()){ed.msg='Indique un objet.';render();return}
  try{const d=await api('/api/motif',{nom:ed.nom.trim(),ancien:ed.nouveau?'':ed.ancien,nouveau:ed.nouveau?'oui':'non',texte:assembler(ed)});
   st.motifs=d.motifs;if(ed.ancien&&ed.ancien!==ed.nom.trim()&&st.masques.includes(ed.ancien)){st.masques=st.masques.map(x=>x===ed.ancien?ed.nom.trim():x);await enregistrer()}
   ouvrirMotif(ed.nom.trim());st.ed.msg='Enregistré.';st.err=''}catch(x){st.err=x.message}
  render();
 }
-function exporter(){const b=new Blob(['\ufeff'+assembler(st.ed)],{type:'text/plain'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=st.ed.nom.trim()+'.txt';document.body.appendChild(a);a.click();a.remove()}
+function exporter(){lireEditeur();const b=new Blob(['\ufeff'+assembler(st.ed)],{type:'text/plain'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=st.ed.nom.trim()+'.txt';document.body.appendChild(a);a.click();a.remove()}
+function insererChamp(tok){
+ const c=$('mcorps');if(!c)return;
+ const sel=getSelection();
+ let r=sel.rangeCount&&c.contains(sel.anchorNode)?sel.getRangeAt(0):(st.range&&c.contains(st.range.startContainer)?st.range:null);
+ if(!r){r=document.createRange();const last=c.lastElementChild||c;r.selectNodeContents(last);r.collapse(false)}
+ const tmp=document.createElement('span');tmp.innerHTML=pill(tok);const el=tmp.firstChild,espace=document.createTextNode('\u00a0');
+ r.deleteContents();r.insertNode(espace);r.insertNode(el);
+ const s=getSelection();const r2=document.createRange();r2.setStartAfter(espace);r2.collapse(true);s.removeAllRanges();s.addRange(r2);st.range=r2.cloneRange();
+ c.focus();lireEditeur();st.ed.sale=true;etatSale();
+}
+document.addEventListener('selectionchange',()=>{const s=getSelection(),c=$('mcorps');if(c&&s.rangeCount&&c.contains(s.anchorNode))st.range=s.getRangeAt(0).cloneRange()});
+try{document.execCommand('defaultParagraphSeparator',false,'p')}catch(x){}
 
 function render(){
  if(st.vue==='courriers'){$('steps').style.display='none';$('nav').style.display='none';$('titre').textContent='Mes courriers';$('soustitre').textContent='Crée ou adapte tes courriers types. Les courriers communs restent intacts : tes changements sont enregistrés à part.';$('main').innerHTML=vCourriers();return}
@@ -304,13 +347,17 @@ const main=$('main');
 main.addEventListener('click',async e=>{
  const t=e.target.closest('[data-k],[data-i],[data-mc],[data-ins],button');if(!t)return;
  if(t.dataset.mc!==undefined){if(quitterSiSale()){ouvrirMotif(t.dataset.mc);st.err='';render()}return}
- if(t.dataset.ins){const ta=$('mcorps'),k='{'+t.dataset.ins+'}',a=ta.selectionStart,b=ta.selectionEnd;ta.setRangeText(k,a,b,'end');ta.focus();st.ed.corps=ta.value;st.ed.sale=true;majApercu();return}
  if(st.vue==='courriers'){const id=t.id;
+  if(t.dataset.k){st.sel=t.dataset.k;majPhrases();return}
+  if(t.dataset.i!==undefined){st.ch[st.sel]=+t.dataset.i;majPhrases();sauverStyleBientot();return}
+  if(id==='close'){st.sel=null;majPhrases();return}
+  if(id==='reset'){delete st.ch[st.sel];delete st.cu[st.sel];majPhrases();sauverStyleBientot();return}
+  if(id==='gF'||id==='gH'){lireEditeur();st.g=id[1];render();return}
   if(id==='accueil'){if(quitterSiSale()){st.vue='';st.ed=null;st.mc=null;st.err='';render()}}
-  else if(id==='mnouveau'){if(quitterSiSale()){st.mc=null;st.ed={nom:'',ancien:'',source:'perso',objet:'',corps:MODELE_NOUVEAU,nouveau:true,sale:true,msg:''};st.err='';render();$('mnom').focus()}}
+  else if(id==='mnouveau'){if(quitterSiSale()){st.mc=null;st.sel=null;st.ed={nom:'',ancien:'',source:'perso',objet:'',corps:MODELE_NOUVEAU,nouveau:true,sale:true,msg:''};st.err='';render();$('mnom').focus()}}
   else if(id==='mannul'){st.ed=null;render()}
   else if(id==='msave'){await sauverMotif()}
-  else if(id==='mdup'){st.mc=null;st.ed={...st.ed,nom:st.ed.nom+' (copie)',ancien:'',source:'perso',nouveau:true,sale:true,msg:''};render();$('mnom').focus()}
+  else if(id==='mdup'){lireEditeur();st.mc=null;st.ed={...st.ed,nom:st.ed.nom+' (copie)',ancien:'',source:'perso',nouveau:true,sale:true,msg:''};render();$('mnom').focus()}
   else if(id==='mexp'){exporter()}
   else if(id==='msupp'){const modif=st.ed.source==='modifie';if(!confirm(modif?'Revenir à la version commune ? Ta version sera effacée.':'Supprimer ce courrier ?'))return;
    try{const d=await api('/api/motif-supprimer',{nom:st.ed.ancien});st.motifs=d.motifs;if(modif)ouvrirMotif(st.ed.ancien);else{st.ed=null;st.mc=null}st.err=''}catch(x){st.err=x.message}render()}
@@ -328,13 +375,17 @@ main.addEventListener('click',async e=>{
  else if(/^aller\d$/.test(id)){st.done=false;st.step=+id.slice(5);st.sel=null;render()}
  else if(id==='maj'){try{await api('/api/maj',{});$('majetat').textContent='La mise à jour s\'ouvre dans une autre fenêtre. Rouvre Courrier MT ensuite.'}catch(x){st.err=x.message;render()}}
 });
-main.addEventListener('keydown',e=>{const t=e.target.closest('[data-k]');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();st.sel=t.dataset.k;refresh()}});
+// Coller du texte : sans mise en forme
+main.addEventListener('paste',e=>{if(e.target.closest&&e.target.closest('#mcorps,#mobjet')){e.preventDefault();document.execCommand('insertText',false,(e.clipboardData.getData('text/plain')||'').replace(/\r/g,''))}});
+// Entrée dans l'objet : pas de retour à la ligne
+main.addEventListener('keydown',e=>{if(e.target.id==='mobjet'&&e.key==='Enter'){e.preventDefault();$('mcorps').focus()}});
+main.addEventListener('keydown',e=>{const t=e.target.closest('[data-k]');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();st.sel=t.dataset.k;if(st.vue==='courriers')majPhrases();else refresh()}});
 main.addEventListener('input',e=>{
  const t=e.target;
  if(st.vue==='courriers'&&st.ed){
-  if(t.id==='mnom'){st.ed.nom=t.value;st.ed.sale=true;majApercu();return}
-  if(t.id==='mobjet'){st.ed.objet=t.value;st.ed.sale=true;majApercu();return}
-  if(t.id==='mcorps'){st.ed.corps=t.value;st.ed.sale=true;majApercu();return}
+  if(t.id==='mnom'){st.ed.nom=t.value;st.ed.sale=true;etatSale();return}
+  if(t.id==='mobjet'||t.id==='mcorps'){st.ed.sale=true;etatSale();return}
+  if(t.id==='cu'){st.cu[st.sel]=t.value;st.ch[st.sel]='perso';document.querySelectorAll('.feuille [data-k="'+st.sel+'"]').forEach(x=>x.textContent=rendu(st.sel)||'(aucune phrase)');document.querySelectorAll('#maide .opt').forEach(o=>o.classList.remove('on'));sauverStyleBientot();return}
  }
  if(t.id==='cu'){st.cu[st.sel]=t.value;st.ch[st.sel]='perso';$('let').innerHTML=letter();document.querySelectorAll('.side .opt').forEach(o=>o.classList.remove('on'));return}
  if(t.dataset.m!==undefined){const n=t.dataset.m;st.masques=st.masques.filter(x=>x!==n);if(!t.checked)st.masques.push(n);return}
@@ -344,7 +395,8 @@ main.addEventListener('input',e=>{
 });
 main.addEventListener('change',async e=>{
  const t=e.target;
- if(t.id==='mvisible'){const n=st.ed.ancien;st.masques=st.masques.filter(x=>x!==n);if(!t.checked)st.masques.push(n);try{await enregistrer();st.err=''}catch(x){st.err=x.message}render();return}
+ if(t.id==='mins'){const v=t.value;t.value='';if(v)insererChamp(v);return}
+ if(t.id==='mvisible'){lireEditeur();const n=st.ed.ancien;st.masques=st.masques.filter(x=>x!==n);if(!t.checked)st.masques.push(n);try{await enregistrer();st.err=''}catch(x){st.err=x.message}render();return}
  if(t.id==='mimport'&&t.files[0]){if(!quitterSiSale())return;const f=t.files[0],texte=(await f.text()).replace(/^\ufeff/,''),d=decouper(texte);
   st.mc=null;st.ed={nom:f.name.replace(/\.txt$/i,''),ancien:'',source:'perso',objet:d.objet,corps:d.corps,nouveau:true,sale:true,msg:'Importé : vérifie puis enregistre.'};render();return}
  if(t.id==='entete'&&t.files[0]){try{const r=await fetch('/api/entete',{method:'POST',headers:{'X-Jeton':JETON,'Content-Type':'application/octet-stream'},body:t.files[0]});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.erreur||r.status);st.entete=true;st.err=''}catch(x){st.err='Papier à en-tête non enregistré : '+x.message}render();return}

@@ -43,7 +43,7 @@ Sans fichier dans `local\modeles\`, les modèles de `modeles\` sont utilisés.
 
 ## Gérer les courriers types
 
-Dans l'app **Courrier MT**, bouton **Mes courriers** : liste des courriers à gauche, éditeur au milieu, aperçu en direct à droite (salarié fictif, style du médecin). Les boutons insèrent les champs (nom du salarié, TA, phrases du style…) à l'endroit du curseur. On peut créer, dupliquer, exporter ou importer un courrier (.txt), et choisir s'il est proposé dans Ctrl+Alt+M.
+Dans l'app **Courrier MT**, bouton **Mes courriers** : on écrit directement dans le courrier d'exemple, comme dans Word. Les étiquettes bleues (nom du salarié, âge, TA…) se remplissent toutes seules et s'ajoutent avec le menu **Insérer** ; les phrases orange suivent le style du médecin et se changent d'un clic (pour tous ses courriers). On peut créer, dupliquer, exporter ou importer un courrier (.txt), et choisir s'il est proposé dans Ctrl+Alt+M.
 
 Les courriers communs (`motifs\`) ne sont jamais modifiés : un changement crée une version personnelle dans `local\motifs\`, qui les remplace sur ce poste (bouton « Revenir à la version commune »). Pour qu'un courrier devienne commun à tous, il faut l'ajouter à `motifs\` dans le dépôt.
 
