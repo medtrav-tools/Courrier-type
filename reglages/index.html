@@ -247,7 +247,7 @@ function vDone(){
 // ---------- Mes courriers : on écrit directement dans le courrier d'exemple ----------
 const CHAMPS=[
  ['Salarié',[['CIVILITE','M./Mme'],['NOM_PRENOM','Nom prénom'],['AGE','Âge'],['POSTE','Poste'],['EMPLOYEUR','Employeur'],['TYPE_VISITE','Type de visite']]],
- ['Examen et suivi',[['TA1','TA'],['PHRASE_TA2','TA recontrôlée'],['PHRASE_FRCV','Facteurs de risque CV'],['RECUEIL','Ce que je cherche (mes coches)'],['PHRASE_POSTE','Expositions du poste'],['PHRASE_APTITUDE','Aptitude'],['DELAI','Délai de revoyure']]],
+ ['Examen et suivi',[['TA1','TA'],['PHRASE_TA2','TA recontrôlée'],['PHRASE_FRCV','Facteurs de risque CV'],['RECUEIL','Ce que je cherche (mes coches)'],['PHRASE_POSTE','Poste de sécurité (si coché)'],['PHRASE_APTITUDE','Aptitude'],['DELAI','Délai de revoyure']]],
  ['Accords',[['IL_ELLE','Il/Elle'],['LE_LA','le/la'],['E','e (accord féminin)']]],
  ['Phrases de mon style',[['OUVERTURE','Ouverture'],['DEMANDE','Demande'],['SUIVI','Suivi'],['REMERCIEMENT','Remerciement']]]
 ];
@@ -335,9 +335,9 @@ function actionRecueil(t){
  if(r[0]==='+'){const ins=document.querySelectorAll(r==='+groupe'?'[data-rgt]':`[data-g="${gi}"][data-rf="libelle"]`);const el=ins[ins.length-1];if(el)el.focus()}
 }
 // Titres des groupes du recueil, pour l'aperçu de l'étiquette {RECUEIL}
-function apercuRecueil(){const r=(st.ed&&st.ed.recueil)||'',t=r.split('\n').map(x=>x.trim()).filter(x=>/^#/.test(x)).map(x=>x.replace(/^#+\s*/,''));return r.trim()?(t.length?t.join(' : … ')+' : … (selon tes coches)':'(selon tes coches)'):'(ce que tu coches : remplis « Ce que je cherche » sous le courrier)'}
+function apercuRecueil(){const r=(st.ed&&st.ed.recueil)||'',t=r.split('\n').map(x=>x.trim()).filter(x=>/^#/.test(x)).map(x=>x.replace(/^#+\s*/,'').trim()).filter(Boolean);return r.trim()?(t.length?t.join(' : … ')+' : … (selon tes coches)':'(selon tes coches)'):'(ce que tu coches : remplis « Ce que je cherche » sous le courrier)'}
 function ouvrirMotif(nom){const m=st.motifs.find(x=>x.nom===nom);if(!m)return;const d=decouper(m.texte);st.mc=nom;st.sel=null;st.rg=null;st.ed={nom,ancien:nom,source:m.source,objet:d.objet,corps:d.corps,recueil:d.recueil,nouveau:false,sale:false,msg:''}}
-function exemple(){const p=P[st.g],fem=st.g==='F';return {TYPE_VISITE:p.visite,CIVILITE:p.civ,NOM_PRENOM:p.nom,AGE:String(p.age),POSTE:p.poste,EMPLOYEUR:p.emp,TA1:'158/96',TA2:'154/94',PHRASE_TA2:', recontrôlée à 154/94 mmHg',IL_ELLE:fem?'Elle':'Il',LE_LA:fem?'la':'le',E:fem?'e':'',PHRASE_FRCV:"Pas d'autre facteur de risque cardiovasculaire retrouvé.",PHRASE_POSTE:"Son poste l'expose au port de charges lourdes.",RECUEIL:apercuRecueil(),PHRASE_APTITUDE:` Dans l'attente, je l'ai déclaré${fem?'e':''} apte avec restriction.`,DELAI:p.delai}}
+function exemple(){const p=P[st.g],fem=st.g==='F';return {TYPE_VISITE:p.visite,CIVILITE:p.civ,NOM_PRENOM:p.nom,AGE:String(p.age),POSTE:p.poste,EMPLOYEUR:p.emp,TA1:'158/96',TA2:'154/94',PHRASE_TA2:', recontrôlée à 154/94 mmHg',IL_ELLE:fem?'Elle':'Il',LE_LA:fem?'la':'le',E:fem?'e':'',PHRASE_FRCV:"Pas d'autre facteur de risque cardiovasculaire retrouvé.",PHRASE_POSTE:"Son état de santé n'est pas compatible avec le maintien à son poste de sécurité (conduite d'engins).",RECUEIL:apercuRecueil(),PHRASE_APTITUDE:` Dans l'attente, je l'ai déclaré${fem?'e':''} apte avec restriction.`,DELAI:p.delai}}
 // Étiquette d'un champ : non modifiable au clavier, se supprime comme un mot
 function pill(tok){
  if(STYLE_TOK[tok]){const k=STYLE_TOK[tok],b=blk(k);return `<span class="pill sty${st.sel===k?' sel':''}" contenteditable="false" data-tok="${tok}" data-k="${k}" title="${esc(b?b.nom:tok)} : clique pour changer">${esc(rendu(k)||'('+(b?b.nom:tok)+' : aucune phrase)')}</span>`}

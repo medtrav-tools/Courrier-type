@@ -2,30 +2,13 @@ Objet : Goitre
 
 {OUVERTURE} {RECUEIL} {PHRASE_POSTE}
 
-Je te/vous l'adresse pour avis et poursuite du bilan (bilan thyroïdien et échographie cervicale).{PHRASE_APTITUDE} {SUIVI} {REMERCIEMENT}
+Je te/vous l'adresse pour avis et poursuite du bilan (bilan thyroïdien, échographie cervicale).{PHRASE_APTITUDE} {SUIVI} {REMERCIEMENT}
 
 --- Recueil ---
-# Examen cervical
-Aspect : ( ) diffus | nodulaire | nodule unique = goitre {}
-Consistance : ( ) souple | ferme | dure = de consistance {}
-[ ] Mobile à la déglutition = mobile à la déglutition | fixé à la déglutition
-[ ] Sensible à la palpation = sensible à la palpation | indolore
-[ ] Adénopathies cervicales
-# Signes compressifs
-[ ] Dysphagie
-[ ] Dyspnée
-[ ] Dysphonie
-# Signes de dysthyroïdie
-[ ] Palpitations
-[ ] Tremblements
-[ ] Amaigrissement
-[ ] Thermophobie
-[ ] Prise de poids
-[ ] Frilosité
-[ ] Asthénie
-[ ] Constipation
-Fréquence cardiaque : ___ bpm
+# Examen
+Goitre : ( ) diffus | nodulaire = goitre {}
+[ ] Signes compressifs = signes compressifs | pas de signe compressif
+[ ] Signes d'hyperthyroïdie = signes d'hyperthyroïdie | pas de signe d'hyperthyroïdie
+[ ] Signes d'hypothyroïdie = signes d'hypothyroïdie | pas de signe d'hypothyroïdie
+[ ] Adénopathie cervicale
 TSH : ___ mUI/L
-# Antécédents
-[ ] Antécédents familiaux thyroïdiens = antécédents familiaux thyroïdiens | pas d'antécédent familial thyroïdien
-[ ] Irradiation cervicale = antécédent d'irradiation cervicale | pas d'antécédent d'irradiation cervicale

@@ -17,13 +17,6 @@ function Join-Liste([string[]]$items) {
     if ($items.Count -eq 1) { return $items[0] }
     return (($items[0..($items.Count - 2)]) -join ', ') + ' et ' + $items[-1]
 }
-function Add-PrepositionA([string]$s) {
-    $s = $s.Trim()
-    if ($s -match '^(le) (.+)$')  { return "au $($Matches[2])" }
-    if ($s -match '^(les) (.+)$') { return "aux $($Matches[2])" }
-    if ($s -match '^(au|aux|à) ') { return $s }
-    return "à $s"
-}
 function Format-Poste([string]$poste, [string]$civ) {
     $p = $poste.Trim()
     if ($civ -eq 'Mme') { $p = $p -replace '\(e\)', 'e' -replace '\(se\)', 'se' -replace '\(ère\)', 'ère' }
@@ -137,10 +130,14 @@ $l = New-Object System.Windows.Forms.Label; $l.Text = 'Civilité'; $l.Location =
 $cbCiv = New-Object System.Windows.Forms.ComboBox; $cbCiv.DropDownStyle = 'DropDownList'
 [void]$cbCiv.Items.AddRange(@('M.', 'Mme')); $cbCiv.Location = New-Object System.Drawing.Point 175, $script:y; $cbCiv.Width = 80
 if ($civ) { $cbCiv.SelectedItem = $civ } else { $cbCiv.BackColor = $orange }
-$f.Controls.Add($cbCiv); $script:y += 28
+$f.Controls.Add($cbCiv)
+$l = New-Object System.Windows.Forms.Label; $l.Text = 'Âge'; $l.Location = New-Object System.Drawing.Point 280, ($script:y + 3); $l.AutoSize = $true; $f.Controls.Add($l)
+$tbAge = New-Object System.Windows.Forms.TextBox; $tbAge.Text = $age; $tbAge.Location = New-Object System.Drawing.Point 315, $script:y; $tbAge.Width = 50
+if (-not $age) { $tbAge.BackColor = $orange }
+$tbAge.Add_TextChanged({ param($s) if ($s.Text) { $s.BackColor = [System.Drawing.SystemColors]::Window } })
+$f.Controls.Add($tbAge); $script:y += 28
 $tbNom      = Add-Champ 'Nom Prénom' $nomPrenom
 $tbNaiss    = Add-Champ 'Nom de naissance' $lu.nom_naissance $false
-$tbAge      = Add-Champ 'Âge' $age $true 60
 $tbEmp      = Add-Champ 'Employeur' $lu.employeur
 $tbPoste    = Add-Champ 'Poste' $lu.poste
 $tbVisite   = Add-Champ 'Type de visite' $typeVisite
@@ -304,38 +301,6 @@ Update-Zone
 $script:cible = $f; $script:y = $zone.Bottom
 $nbAvant = $f.Controls.Count
 
-$script:y += 6; Add-Titre 'Expositions du poste'
-$l = New-Object System.Windows.Forms.Label; $l.Text = 'Métier'; $l.Location = New-Object System.Drawing.Point 20, ($script:y + 3); $l.AutoSize = $true; $f.Controls.Add($l)
-$cbMetier = New-Object System.Windows.Forms.ComboBox; $cbMetier.DropDownStyle = 'DropDownList'
-[void]$cbMetier.Items.Add('(aucun)')
-foreach ($m in $base) { [void]$cbMetier.Items.Add($m.metier) }
-$cbMetier.Location = New-Object System.Drawing.Point 175, $script:y; $cbMetier.Width = 320; $cbMetier.DropDownHeight = 400
-$f.Controls.Add($cbMetier); $script:y += 30
-$clExpo = New-Object System.Windows.Forms.CheckedListBox
-$clExpo.CheckOnClick = $true
-$clExpo.Location = New-Object System.Drawing.Point 20, $script:y; $clExpo.Size = New-Object System.Drawing.Size 595, 112
-$f.Controls.Add($clExpo); $script:y += 118
-$tbAutres = Add-Champ 'Autres (ex. : au froid)' '' $false
-
-$chkSecu = New-Object System.Windows.Forms.CheckBox
-$chkSecu.Text = 'Poste de sécurité :'; $chkSecu.AutoSize = $true
-$chkSecu.Location = New-Object System.Drawing.Point 20, ($script:y + 2)
-$cbSecu = New-Object System.Windows.Forms.ComboBox
-[void]$cbSecu.Items.AddRange(@('Conduite de véhicule', "Conduite d'engins", 'Travail en hauteur', 'Navigation', 'Plongée', 'Aéronautique'))
-$cbSecu.Location = New-Object System.Drawing.Point 175, $script:y; $cbSecu.Width = 220
-$f.Controls.Add($chkSecu); $f.Controls.Add($cbSecu); $script:y += 30
-
-$cbMetier.Add_SelectedIndexChanged({
-    $clExpo.Items.Clear()
-    $m = $base | Where-Object { $_.metier -eq $cbMetier.SelectedItem } | Select-Object -First 1
-    if ($m) {
-        # Proposées mais décochées : on coche seulement ce qu'on veut citer
-        foreach ($e in ($m.expositions -split '\|')) { [void]$clExpo.Items.Add($e, $false) }
-        $chkSecu.Checked = $false; $cbSecu.Text = $(if ($m.poste_securite) { $m.poste_securite } else { '' })
-    }
-})
-if ($meilleur) { $cbMetier.SelectedItem = $meilleur.metier } else { $cbMetier.SelectedIndex = 0 }
-
 $script:y += 6; Add-Titre 'Aptitude et suivi'
 $rbApte = New-Object System.Windows.Forms.RadioButton; $rbApte.Text = 'Apte (pas de mention)'; $rbApte.Checked = $true
 $rbRestr = New-Object System.Windows.Forms.RadioButton; $rbRestr.Text = 'Apte avec restriction'
@@ -343,6 +308,18 @@ $rbInapte = New-Object System.Windows.Forms.RadioButton; $rbInapte.Text = 'Inapt
 $xr = 20; foreach ($rb in @($rbApte, $rbRestr, $rbInapte)) { $rb.AutoSize = $true; $rb.Location = New-Object System.Drawing.Point $xr, $script:y; $f.Controls.Add($rb); $xr += 200 }
 $script:y += 26
 $tbRestr = Add-Champ 'Restriction' '' $false
+$tbRestr.Enabled = $false
+$rbRestr.Add_CheckedChanged({ $tbRestr.Enabled = $rbRestr.Checked; if ($rbRestr.Checked) { $tbRestr.Focus() } })
+# Poste de sécurité : une phrase à cocher (type proposé d'après le poste lu, modifiable)
+$chkSecu = New-Object System.Windows.Forms.CheckBox
+$chkSecu.Text = 'Incompatible avec le poste de sécurité :'; $chkSecu.AutoSize = $true
+$chkSecu.Location = New-Object System.Drawing.Point 20, ($script:y + 2)
+$cbSecu = New-Object System.Windows.Forms.ComboBox
+[void]$cbSecu.Items.AddRange(@('conduite de véhicule', "conduite d'engins", 'travail en hauteur', 'navigation', 'plongée', 'aéronautique'))
+$cbSecu.Location = New-Object System.Drawing.Point 260, $script:y; $cbSecu.Width = 200
+if ($meilleur -and $meilleur.poste_securite) { $cbSecu.Text = ([string]$meilleur.poste_securite).ToLower() }
+$cbSecu.Add_TextChanged({ if ($cbSecu.Focused -and $cbSecu.Text) { $chkSecu.Checked = $true } })
+$f.Controls.Add($chkSecu); $f.Controls.Add($cbSecu); $script:y += 30
 $l = New-Object System.Windows.Forms.Label; $l.Text = 'Revu(e) dans'; $l.Location = New-Object System.Drawing.Point 20, ($script:y + 3); $l.AutoSize = $true; $f.Controls.Add($l)
 $cbDelai = New-Object System.Windows.Forms.ComboBox
 [void]$cbDelai.Items.AddRange(@('Non', '1 mois', '3 mois', '6 mois', '1 an')); $cbDelai.Text = 'Non'
@@ -400,9 +377,10 @@ $btnOk = New-Object System.Windows.Forms.Button; $btnOk.Text = 'Créer le courri
 $btnOk.Location = New-Object System.Drawing.Point 290, $script:y
 $btnAnn = New-Object System.Windows.Forms.Button; $btnAnn.Text = 'Annuler'; $btnAnn.Size = New-Object System.Drawing.Size 140, 34
 $btnAnn.Location = New-Object System.Drawing.Point 465, $script:y; $btnAnn.DialogResult = 'Cancel'
-$btnBrut = New-Object System.Windows.Forms.Button; $btnBrut.Text = 'Voir la lecture brute'; $btnBrut.Size = New-Object System.Drawing.Size 150, 34
-$btnBrut.Location = New-Object System.Drawing.Point 20, $script:y
-$btnBrut.Add_Click({ Show-LectureBrute $lu })
+# Dépannage de la lecture d'écran : un simple lien, discret
+$btnBrut = New-Object System.Windows.Forms.LinkLabel; $btnBrut.Text = 'Lecture brute de l''écran'; $btnBrut.AutoSize = $true
+$btnBrut.Location = New-Object System.Drawing.Point 20, ($script:y + 10)
+$btnBrut.Add_LinkClicked({ Show-LectureBrute $lu })
 $f.Controls.Add($btnBrut)
 $f.Controls.Add($btnOk); $f.Controls.Add($btnAnn)
 $f.AcceptButton = $btnOk; $f.CancelButton = $btnAnn
@@ -469,10 +447,9 @@ for ($i = 0; $i -lt $script:recCtrls.Count; $i++) {
 $phraseRecueil = $phrasesRecueil -join ' '
 $phraseFrcv = if ($frChoisis.Count) { "Facteurs de risque cardiovasculaire associés : $(Join-Liste $frChoisis)." } else { "Pas d'autre facteur de risque cardiovasculaire retrouvé." }
 
-$expos = @($clExpo.CheckedItems | ForEach-Object { Add-PrepositionA $_ })
-if ($tbAutres.Text.Trim()) { $expos += ($tbAutres.Text -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
-$phrasePoste = if ($expos.Count) { "Son poste l'expose $(Join-Liste $expos)." } else { '' }
-if ($chkSecu.Checked -and $cbSecu.Text.Trim()) { $phrasePoste = ("$phrasePoste Il s'agit d'un poste de sécurité ($($cbSecu.Text.Trim().ToLower())).").Trim() }
+$typeSecu = $cbSecu.Text.Trim()
+$phrasePoste = ''
+if ($chkSecu.Checked) { $phrasePoste = "Son état de santé n'est pas compatible avec le maintien à son poste de sécurité$(if ($typeSecu) { " ($($typeSecu.ToLower()))" })." }
 
 $e = if ($fem) { 'e' } else { '' }
 $phraseAptitude = ''

@@ -36,7 +36,7 @@ Ensuite, l'icône **Courrier MT** ouvre l'écran d'accueil : profil, style, moti
 | Réglages du médecin (coordonnées, style d'écriture, motifs affichés) : à modifier avec l'assistant | `local\medecins\<Nom>.json` |
 | Signature, cachet (PNG) | `local\medecins\` |
 | Modèles Word personnalisés (en-tête, logo) | `local\modeles\Courrier.dotx`, `local\modeles\Attestation_aptitude.dotx` |
-| Base des métiers enrichie | `local\expositions.csv` |
+| Base des métiers (type de poste de sécurité proposé) | `local\expositions.csv` |
 | Zones de lecture | `local\zones.json` (créé par le réglage) |
 
 Sans fichier dans `local\modeles\`, les modèles de `modeles\` sont utilisés.
